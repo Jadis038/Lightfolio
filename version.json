@@ -1,8 +1,8 @@
 {
-    "version":  "V1.50",
-    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.50/yingce-v1.50.apk",
-    "sizeBytes":  37854317,
-    "sha256":  "018CEF5CE572F885B8BCB9F43DE758B93A58078AF01A190D1F665554440279FE",
-    "publishedAt":  "2026-11-26",
-    "notes":  "V1.50 新增应用内更新：\n• 启动时自动检查新版本（可在应用信息中关闭，关闭后完全不联网）\n• 发现新版后可一键下载并校验 SHA-256，再调起系统安装器\n• 应用信息页新增「检查更新」与「启动自动检查」开关"
+    "version":  "V1.51",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.51/yingce-v1.51.apk",
+    "sizeBytes":  37870697,
+    "sha256":  "1DACF56F76A164509F7E94720AD999DAE882F1754EE32F9A0DA149D76EF082B0",
+    "publishedAt":  "2026-11-30",
+    "notes":  "V1.51：选中照片后点「分享」直接拉起微信，多图合并为一条消息；传给微信的是原始文件（是否原图由微信端决定）；已移除 9 张上限；未装微信时回退系统分享面板"
 }

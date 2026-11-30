@@ -21,8 +21,8 @@ android {
         applicationId = "com.yingce.gallery"
         minSdk = 29
         targetSdk = 36
-        versionCode = 28
-        versionName = "V1.50"
+        versionCode = 29
+        versionName = "V1.51"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 发布要求：仅 arm64-v8a。

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.crossfade
 import com.yingce.gallery.data.Photo
+import kotlinx.coroutines.launch
 
 /** 相册内容页：空态给导入入口，底部左分享、右显示开关。 */
 @Composable
@@ -53,7 +54,7 @@ fun AlbumDetailScreen(
     onImportGallery: () -> Unit,
     onImportFile: () -> Unit,
     onImportFromAll: () -> Unit,
-    onShare: () -> Unit,
+
     onToggleVisible: () -> Unit,
     onOpenPhoto: (Int) -> Unit = {},
     onFilter: () -> Unit = {},
@@ -66,6 +67,17 @@ fun AlbumDetailScreen(
     // 与总相册一致的多选：长按进入、点击切换、全选、删除
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    // 分享到微信的进度与提示
+    var sharing by remember { mutableStateOf(false) }
+    var shareStatus by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 提示 3 秒后自动消失
+    androidx.compose.runtime.LaunchedEffect(shareStatus) {
+        if (shareStatus != null) {
+            kotlinx.coroutines.delay(3000)
+            shareStatus = null
+        }
+    }
     // 删除完成后（照片列表变化）自动退出选择模式，并丢弃已不存在的 id
     androidx.compose.runtime.LaunchedEffect(photos.map { it.id }) {
         if (selectedIds.isNotEmpty()) {
@@ -225,7 +237,7 @@ fun AlbumDetailScreen(
             }
         }
 
-        // 左下角：圆形分享按钮（图标，无文字）—— 选择模式下隐藏，避免与选择栏冲突
+        // 左下角：分享到微信（多图合并为一条消息）—— 选择模式下隐藏，避免与选择栏冲突
         if (!selectionMode) {
             YingceGlass.GlassBox(
                 modifier = Modifier
@@ -234,11 +246,46 @@ fun AlbumDetailScreen(
                     .width(96.dp)
                     .height(48.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onShare),
+                    .clickable {
+                        if (selectedIds.isEmpty()) {
+                            shareStatus = "先长按选中照片，再点「分享」"
+                            return@clickable
+                        }
+                        if (sharing) return@clickable
+                        sharing = true
+                        shareStatus = null
+                        val targets = photos.filter { it.id in selectedIds }
+                        scope.launch {
+                            val prepared = ShareToWeChat.prepare(context, targets)
+                            val sent = if (prepared.sendable) ShareToWeChat.send(context, prepared.uris) else false
+                            sharing = false
+                            shareStatus = when {
+                                !prepared.sendable -> "选中的照片读不到原图（可能已被移动或删除）"
+                                !sent -> "没有可用的分享目标"
+
+                                prepared.skipped > 0 ->
+                                    "已发送 ${prepared.uris.size} 张（${prepared.skipped} 张读不到原图，已跳过）"
+                                else -> null
+                            }
+                        }
+                    },
                 corner = 24.dp,
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("分享", style = MaterialTheme.typography.bodyMedium)
+                    Text(if (sharing) "准备中…" else "分享", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            // 分享状态提示（3 秒后自动消失）
+            shareStatus?.let { msg ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 20.dp, bottom = 86.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(msg, style = MaterialTheme.typography.labelSmall)
                 }
             }
             // 右下角：圆形显示开关（在总相册中是否显示）
@@ -359,15 +406,6 @@ fun AlbumPickerScreen(
     }
 }
 
-/** 分享：把相册信息与首张图片一起发出去（ACTION_SEND）。 */
-fun shareAlbum(context: Context, albumName: String, count: Int) {
-    val text = "影·册 · 相册「$albumName」（$count 张）"
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    runCatching { context.startActivity(Intent.createChooser(intent, "分享相册")) }
-}
 
 /** 相册成员与显示开关的持久化。 */
 object AlbumMembers {

@@ -386,7 +386,6 @@ fun YingceRoot() {
                     onImportGallery = { showPicker = true },
                     onImportFile = { safLauncher.launch(arrayOf("*/*")) },
                     onImportFromAll = { albumPickFor = albumName },
-                    onShare = { shareAlbum(context, albumName, memberIds.size) },
                     onToggleVisible = {
                         val now = AlbumMembers.isVisible(context, albumName)
                         AlbumMembers.setVisible(context, albumName, !now)
