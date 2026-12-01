@@ -247,14 +247,15 @@ fun AlbumDetailScreen(
                     .height(48.dp)
                     .clip(CircleShape)
                     .clickable {
-                        if (selectedIds.isEmpty()) {
-                            shareStatus = "先长按选中照片，再点「分享」"
+                        // 点一次即分享**整个相册**的全部照片（不再要求先多选）
+                        if (sharing) return@clickable
+                        if (photos.isEmpty()) {
+                            shareStatus = "相册里还没有照片"
                             return@clickable
                         }
-                        if (sharing) return@clickable
                         sharing = true
                         shareStatus = null
-                        val targets = photos.filter { it.id in selectedIds }
+                        val targets = photos
                         scope.launch {
                             val prepared = ShareToWeChat.prepare(context, targets)
                             val sent = if (prepared.sendable) ShareToWeChat.send(context, prepared.uris) else false

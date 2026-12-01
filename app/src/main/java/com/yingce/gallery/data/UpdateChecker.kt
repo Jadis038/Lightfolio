@@ -1,9 +1,12 @@
 package com.yingce.gallery.data
 
 import android.content.Context
-import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -14,43 +17,94 @@ import java.security.MessageDigest
  * 更新检查与下载。
  *
  * **这是全项目唯一会发起网络请求的地方。**
- * - 只访问 `api.github.com` 与本仓库 Release 资产的下载地址
- * - 不携带任何用户标识、不上报任何数据；请求头只有必要的 User-Agent / Accept
- * - 用户可在「应用信息」里关闭自动检查，关闭后 App 完全不联网
+ *
+ * V1.52 起加入**测速 + 镜像自动切换**：
+ *  1. 并发探测若干线路（GitHub 直连 + 国内镜像），记录每个线路的响应耗时
+ *  2. 按耗时从快到慢依次尝试，第一个成功解析 version.json 的线路胜出
+ *  3. 下载 APK 时优先用胜出线路；**失败或速度停滞**（连续 12 秒没有新数据）自动换下一条线路
+ *
+ * 用户仍可在「应用信息」里关闭自动检查，关闭后 App 完全不联网。
  */
 object UpdateChecker {
 
     const val REPO = "Jadis038/Lightfolio"
 
+    private const val RAW_HOST = "https://raw.githubusercontent.com/$REPO/main/version.json"
+
+    /** 单条线路的探测超时 */
+    private const val PROBE_TIMEOUT_MS = 6000L
+
+    /** 判定"慢"的阈值：超过这个耗时会优先尝试镜像 */
+    const val SLOW_THRESHOLD_MS = 2500L
+
     /**
-     * 首选更新源：仓库里的静态 JSON（走 raw CDN，**没有 API 配额限制**，匿名可读）。
-     * 之前直连 api.github.com 会被限流返回 403，所以主路径改成读这个文件。
-     *
-     * 注意：raw CDN 有约 5 分钟缓存，直接取会读到旧版本号。
-     * 这里追加时间戳参数绕过缓存，保证发版后立刻可见。
+     * 一条线路：
+     * - [jsonUrl] 用来取 version.json
+     * - [wrap] 把任意 GitHub 链接改写为该线路的等价地址
+     * - [supportsReleases] 是否支持 Release 资产（raw 镜像通常只支持源码文件）
      */
-    private fun rawVersionUrl(): String {
-        val ts = System.currentTimeMillis() / 1000
-        return "https://raw.githubusercontent.com/$REPO/main/version.json?t=$ts"
-    }
-
-    /** 兜底更新源：GitHub Releases API（匿名每小时 60 次，可能 403）。 */
-    private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
-
-    data class UpdateInfo(
-        /** 远端版本名，例如 "V1.50" */
-        val versionName: String,
-        /** 更新说明（Release body） */
-        val notes: String,
-        /** APK 下载地址 */
-        val apkUrl: String,
-        /** 文件大小（字节），未知为 0 */
-        val sizeBytes: Long,
-        /** Release 说明里声明的 SHA-256（若有） */
-        val sha256: String?,
+    data class Mirror(
+        val name: String,
+        val jsonUrl: String,
+        val wrap: (String) -> String,
+        val supportsReleases: Boolean = true,
     )
 
-    /** 版本号比较：抽取出所有数字段，逐段比大小（1.50 > 1.42）。 */
+    /**
+     * 候选线路。顺序不重要——实测耗时决定优先级。
+     *
+     * 这些地址是**实测筛选**过的（2026-12 在目标网络环境里跑过）：
+     * - 直连：部分地区/时段 TLS 会失败，但通了就是最快的
+     * - gh-proxy.com：实测 JSON 与 Release 资产都能取（200，大小一致）
+     * - ghproxy.net：偶发超时，保留作次选
+     * - jsDelivr：只能取仓库文件（不支持 Release 资产），作最后的 JSON 兜底
+     */
+    fun mirrors(): List<Mirror> = listOf(
+        Mirror(
+            name = "GitHub 直连",
+            jsonUrl = RAW_HOST,
+            wrap = { it },
+            supportsReleases = true,
+        ),
+        Mirror(
+            name = "gh-proxy.com",
+            jsonUrl = "https://gh-proxy.com/$RAW_HOST",
+            wrap = { "https://gh-proxy.com/$it" },
+            supportsReleases = true,
+        ),
+        Mirror(
+            name = "ghproxy.net",
+            jsonUrl = "https://ghproxy.net/$RAW_HOST",
+            wrap = { "https://ghproxy.net/$it" },
+            supportsReleases = true,
+        ),
+        Mirror(
+            name = "jsDelivr",
+            jsonUrl = "https://cdn.jsdelivr.net/gh/$REPO@main/version.json",
+            wrap = { it },
+            supportsReleases = false,
+        ),
+    )
+
+    data class UpdateInfo(
+        val versionName: String,
+        val notes: String,
+        /** 下载候选地址（按线路速度排序） */
+        val downloadUrls: List<String>,
+        val sizeBytes: Long,
+        val sha256: String?,
+        /** 本次使用的线路名 */
+        val sourceLabel: String,
+        /** 胜出线路的耗时（毫秒） */
+        val latencyMs: Long,
+    ) {
+        val apkUrl: String get() = downloadUrls.firstOrNull().orEmpty()
+    }
+
+    /** 测速结果 */
+    data class Probe(val mirror: Mirror, val latencyMs: Long)
+
+    /** 版本号比较：抽取出所有数字段，逐段比大小（1.52 > 1.51）。 */
     object Versions {
         fun parts(v: String): List<Int> =
             Regex("\\d+").findAll(v).mapNotNull { it.value.toIntOrNull() }.toList()
@@ -74,114 +128,128 @@ object UpdateChecker {
     }.getOrNull() ?: "V0.0"
 
     /**
-     * 检查更新。返回 null 表示"已是最新"。
-     * 失败（无网络/DNS/超时）时抛异常，由调用方决定是否提示。
-     *
-     * 顺序：先读 version.json（CDN，无限流），失败再退回 Releases API。
+     * 并发探测所有线路，返回按耗时升序的结果（失败的线路不出现）。
      */
-    suspend fun check(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
-        val local = localVersionName(context)
-        val fromJson = runCatching { checkViaJson(local) }.getOrNull()
-        if (fromJson != null) return@withContext fromJson
-        // version.json 拿不到时再试 API；若 API 也失败，抛最后的异常
-        checkViaApi(context, local)
-    }
-
-    private fun checkViaJson(local: String): UpdateInfo? {
-        val obj = JSONObject(httpGet(rawVersionUrl()))
-        val remote = obj.optString("version", "")
-        if (remote.isBlank()) return null
-        if (!Versions.isNewer(remote, local)) return null
-        val apkUrl = obj.optString("apkUrl", "")
-        if (apkUrl.isBlank()) return null
-        return UpdateInfo(
-            versionName = remote,
-            notes = obj.optString("notes", "").trim(),
-            apkUrl = apkUrl,
-            sizeBytes = obj.optLong("sizeBytes", 0L),
-            sha256 = obj.optString("sha256", "").ifBlank { null },
-        )
-    }
-
-    private fun checkViaApi(context: Context, local: String): UpdateInfo? {
-        val json = httpGet(API_LATEST)
-        val obj = JSONObject(json)
-        val tag = obj.optString("tag_name", "")
-        val body = obj.optString("body", "")
-        if (tag.isBlank()) return null
-
-        if (!Versions.isNewer(tag, local)) return null
-
-        val assets = obj.optJSONArray("assets")
-        var apkUrl = ""
-        var size = 0L
-        if (assets != null) {
-            for (i in 0 until assets.length()) {
-                val a = assets.optJSONObject(i) ?: continue
-                val name = a.optString("name", "")
-                if (name.endsWith(".apk", ignoreCase = true)) {
-                    apkUrl = a.optString("browser_download_url", "")
-                    size = a.optLong("size", 0L)
-                    break
-                }
+    suspend fun probeAll(): List<Probe> = coroutineScope {
+        val jobs = mirrors().map { m ->
+            async(Dispatchers.IO) {
+                val started = System.currentTimeMillis()
+                val ok = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+                    runCatching { httpGet(m.jsonUrl, PROBE_TIMEOUT_MS.toInt()) }.isSuccess
+                } ?: false
+                if (!ok) null else Probe(m, System.currentTimeMillis() - started)
             }
         }
-        if (apkUrl.isBlank()) return null // 该 Release 没有附带安装包，视为无更新
-
-        return UpdateInfo(
-            versionName = tag,
-            notes = body.trim(),
-            apkUrl = apkUrl,
-            sizeBytes = size,
-            sha256 = extractSha256(body),
-        )
-    }
-
-    private fun extractSha256(body: String): String? =
-        Regex("(?i)sha-?256[^0-9a-f]{0,8}([0-9a-f]{64})").find(body)?.groupValues?.getOrNull(1)
-
-    private fun httpGet(url: String): String {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 12000
-            setRequestProperty("User-Agent", "Lightfolio-Updater")
-            setRequestProperty("Accept", "application/vnd.github+json")
-        }
-        try {
-            val code = conn.responseCode
-            if (code != 200) error("HTTP $code")
-            return conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
+        jobs.mapNotNull { it.await() }.sortedBy { it.latencyMs }
     }
 
     /**
-     * 下载 APK 到 cache/updates/。返回下载好的文件。
-     * [onProgress] 回调 (已下载字节, 总字节)，总字节未知时为 0。
+     * 检查更新。返回 null 表示"已是最新"。全部线路失败时抛最后一个异常。
+     */
+    suspend fun check(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+        val local = localVersionName(context)
+        val probes = probeAll()
+        if (probes.isEmpty()) throw IllegalStateException("无法连接更新服务器（直连与镜像均不可用）")
+
+        var lastError: Throwable? = null
+        for (probe in probes) {
+            val result = runCatching { parseFrom(probe, local) }
+            val info = result.getOrNull()
+            if (result.isSuccess) return@withContext info
+            lastError = result.exceptionOrNull()
+        }
+        throw lastError ?: IllegalStateException("检查更新失败")
+    }
+
+    private fun parseFrom(probe: Probe, local: String): UpdateInfo? {
+        val mirror = probe.mirror
+        val obj = JSONObject(httpGet(mirror.jsonUrl, 12000))
+        val remote = obj.optString("version", "")
+        if (remote.isBlank()) return null
+        if (!Versions.isNewer(remote, local)) return null
+
+        val originalApk = obj.optString("apkUrl", "")
+        if (originalApk.isBlank()) return null
+
+        // 候选下载地址：胜出线路优先，其余线路依次兜底
+        val urls = LinkedHashSet<String>()
+        if (mirror.supportsReleases) {
+            urls.add(mirror.wrap(originalApk))
+        } else {
+            urls.add(originalApk) // 该镜像不支持 Release 资产，退回直连
+        }
+        for (m in mirrors()) {
+            if (!m.supportsReleases) continue
+            urls.add(m.wrap(originalApk))
+        }
+
+        return UpdateInfo(
+            versionName = remote,
+            notes = obj.optString("notes", "").trim(),
+            downloadUrls = urls.toList(),
+            sizeBytes = obj.optLong("sizeBytes", 0L),
+            sha256 = obj.optString("sha256", "").ifBlank { null },
+            sourceLabel = mirror.name,
+            latencyMs = probe.latencyMs,
+        )
+    }
+
+    /**
+     * 下载 APK。按 [UpdateInfo.downloadUrls] 顺序尝试，单条线路失败或停滞会自动换下一条。
+     * [onProgress] 回调 (已下载字节, 总字节)；切换线路时进度会从 0 重新开始。
      */
     suspend fun download(
         context: Context,
         info: UpdateInfo,
         onProgress: (Long, Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
+        if (info.downloadUrls.isEmpty()) error("没有可用的下载地址")
+
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, "yingce-${info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk")
-        if (target.exists()) target.delete()
 
-        val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
+        var lastError: Throwable? = null
+        for (url in info.downloadUrls) {
+            // 每条线路都重新写文件，避免半截文件被当成完整包
+            if (target.exists()) target.delete()
+            val attempt = runCatching { downloadFrom(url, target, info.sizeBytes, onProgress) }
+            if (attempt.isSuccess) {
+                val expected = info.sha256
+                if (!expected.isNullOrBlank()) {
+                    val actual = sha256Of(target)
+                    if (!actual.equals(expected, ignoreCase = true)) {
+                        target.delete()
+                        lastError = IllegalStateException("校验失败：文件与发布说明中的 SHA-256 不一致（线路 $url）")
+                        continue
+                    }
+                }
+                return@withContext target
+            }
+            lastError = attempt.exceptionOrNull()
+            onProgress(0, info.sizeBytes)
+        }
+        throw lastError ?: IllegalStateException("下载失败")
+    }
+
+    private fun downloadFrom(
+        url: String,
+        target: File,
+        expectedSize: Long,
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 10000
-            readTimeout = 20000
+            connectTimeout = 8000
+            // 读超时同时充当"停滞检测"：连续 12 秒没有新数据就判定这条线路卡住
+            readTimeout = 12000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Lightfolio-Updater")
             setRequestProperty("Accept", "application/octet-stream")
         }
         try {
             val code = conn.responseCode
-            if (code != 200) error("HTTP $code")
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
+            if (code != 200 && code != 206) error("HTTP $code")
+            val total = conn.contentLengthLong.takeIf { it > 0 } ?: expectedSize
             var done = 0L
             conn.inputStream.use { input ->
                 target.outputStream().use { out ->
@@ -195,20 +263,28 @@ object UpdateChecker {
                     }
                 }
             }
+            if (done <= 0) error("下载到 0 字节")
         } finally {
             conn.disconnect()
         }
+    }
 
-        // 校验：Release 说明里写了 SHA-256 就核对，不一致直接删掉并报错
-        val expected = info.sha256
-        if (!expected.isNullOrBlank()) {
-            val actual = sha256Of(target)
-            if (!actual.equals(expected, ignoreCase = true)) {
-                target.delete()
-                error("校验失败：下载的文件与发布说明中的 SHA-256 不一致")
-            }
+    private fun httpGet(url: String, timeoutMs: Int): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Lightfolio-Updater")
+            setRequestProperty("Accept", "application/vnd.github+json, */*")
         }
-        target
+        try {
+            val code = conn.responseCode
+            if (code != 200) error("HTTP $code")
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     fun sha256Of(file: File): String {
@@ -227,14 +303,6 @@ object UpdateChecker {
     fun hasInstallPermission(context: Context): Boolean = runCatching {
         context.packageManager.canRequestPackageInstalls()
     }.getOrDefault(true)
-
-    fun packageInstalled(context: Context, pkg: String): Boolean = runCatching {
-        context.packageManager.getPackageInfo(pkg, 0)
-        true
-    }.getOrDefault(false)
-
-    @Suppress("unused")
-    private fun manager(context: Context): PackageManager = context.packageManager
 }
 
 /** 自动检查开关（默认开启）。关闭后 App 完全不联网。 */

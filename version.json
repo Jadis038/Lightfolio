@@ -1,8 +1,8 @@
 {
-    "version":  "V1.51",
-    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.51/yingce-v1.51.apk",
-    "sizeBytes":  37870697,
-    "sha256":  "1DACF56F76A164509F7E94720AD999DAE882F1754EE32F9A0DA149D76EF082B0",
-    "publishedAt":  "2026-11-30",
-    "notes":  "V1.51：选中照片后点「分享」直接拉起微信，多图合并为一条消息；传给微信的是原始文件（是否原图由微信端决定）；已移除 9 张上限；未装微信时回退系统分享面板"
+    "version":  "V1.52",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.52/yingce-v1.52.apk",
+    "sizeBytes":  37887085,
+    "sha256":  "F7F991539E9D8642B1C9823046FA9508FF9F18FB30711186794E07669EB0E351",
+    "publishedAt":  "2026-12-01",
+    "notes":  "V1.52：相册「分享」改为一次发送整个相册；更新检查新增线路测速，GitHub 慢或连不上时自动切换镜像下载"
 }

@@ -79,6 +79,12 @@ fun UpdateDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // 显示测速结果：用的是哪条线路、耗时多少
+                Text(
+                    text = "线路：${info.sourceLabel}（测速 ${info.latencyMs} ms，慢时会自动切换镜像）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 when (phase) {
                     Phase.Downloading -> {
                         Spacer(Modifier.height(14.dp))
@@ -207,7 +213,7 @@ fun ManualUpdateCheckSection(
                                 if (info == null) {
                                     status = "已是最新版本（${UpdateChecker.localVersionName(context)}）"
                                 } else {
-                                    status = "发现新版本 ${info.versionName}"
+                                    status = "发现新版本 ${info.versionName} · 线路 ${info.sourceLabel}（${info.latencyMs}ms）"
                                     onFound(info)
                                 }
                             }
