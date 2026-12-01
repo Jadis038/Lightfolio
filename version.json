@@ -1,8 +1,8 @@
 {
-    "version":  "V1.52",
-    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.52/yingce-v1.52.apk",
+    "version":  "V1.53",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.53/yingce-v1.53.apk",
     "sizeBytes":  37887085,
-    "sha256":  "F7F991539E9D8642B1C9823046FA9508FF9F18FB30711186794E07669EB0E351",
+    "sha256":  "0C6CC75AA5F1019B49E8615F57EB499BCF46B5B7106AD219809E3576EF413AC8",
     "publishedAt":  "2026-12-01",
-    "notes":  "V1.52：相册「分享」改为一次发送整个相册；更新检查新增线路测速，GitHub 慢或连不上时自动切换镜像下载"
+    "notes":  "V1.53：修复镜像缓存导致漏报新版本——现在会对比所有线路的版本号取最高的那条；相册分享一次发送整册"
 }

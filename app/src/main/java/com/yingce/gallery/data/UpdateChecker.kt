@@ -101,8 +101,8 @@ object UpdateChecker {
         val apkUrl: String get() = downloadUrls.firstOrNull().orEmpty()
     }
 
-    /** 测速结果 */
-    data class Probe(val mirror: Mirror, val latencyMs: Long)
+    /** 测速结果（body 为拿到的 version.json 原文，失败为 null） */
+    data class Probe(val mirror: Mirror, val latencyMs: Long, val body: String?)
 
     /** 版本号比较：抽取出所有数字段，逐段比大小（1.52 > 1.51）。 */
     object Versions {
@@ -134,10 +134,10 @@ object UpdateChecker {
         val jobs = mirrors().map { m ->
             async(Dispatchers.IO) {
                 val started = System.currentTimeMillis()
-                val ok = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
-                    runCatching { httpGet(m.jsonUrl, PROBE_TIMEOUT_MS.toInt()) }.isSuccess
-                } ?: false
-                if (!ok) null else Probe(m, System.currentTimeMillis() - started)
+                val body = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+                    runCatching { httpGet(m.jsonUrl, PROBE_TIMEOUT_MS.toInt()) }.getOrNull()
+                }
+                if (body == null) null else Probe(m, System.currentTimeMillis() - started, body)
             }
         }
         jobs.mapNotNull { it.await() }.sortedBy { it.latencyMs }
@@ -146,24 +146,42 @@ object UpdateChecker {
     /**
      * 检查更新。返回 null 表示"已是最新"。全部线路失败时抛最后一个异常。
      */
+    /**
+     * 检查更新：返回 null 表示"已是最新"。
+     *
+     * 关键点：**不能只信最快那条线路**。镜像会缓存 version.json，
+     * 刚发版时最快的镜像可能还返回旧版本号。所以这里把所有线路的响应都解析一遍，
+     * **取版本号最高的一条**；版本相同时再取耗时最短的。
+     */
     suspend fun check(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
         val local = localVersionName(context)
         val probes = probeAll()
         if (probes.isEmpty()) throw IllegalStateException("无法连接更新服务器（直连与镜像均不可用）")
 
-        var lastError: Throwable? = null
-        for (probe in probes) {
-            val result = runCatching { parseFrom(probe, local) }
-            val info = result.getOrNull()
-            if (result.isSuccess) return@withContext info
-            lastError = result.exceptionOrNull()
+        data class Parsed(val probe: Probe, val version: String)
+
+        val parsed = probes.mapNotNull { p ->
+            val body = p.body ?: return@mapNotNull null
+            val v = runCatching { JSONObject(body).optString("version", "") }.getOrDefault("")
+            if (v.isBlank()) null else Parsed(p, v)
         }
-        throw lastError ?: IllegalStateException("检查更新失败")
+        if (parsed.isEmpty()) throw IllegalStateException("线路返回的内容不是有效的更新信息")
+
+        // 按耗时升序遍历，遇到更高的版本号就替换 —— 结果：版本最高优先，同版本取最快
+        var best: Parsed? = null
+        for (p in parsed.sortedBy { it.probe.latencyMs }) {
+            val cur = best
+            if (cur == null || Versions.isNewer(p.version, cur.version)) best = p
+        }
+        val winner = best ?: throw IllegalStateException("线路返回的内容不是有效的更新信息")
+
+        if (!Versions.isNewer(winner.version, local)) return@withContext null
+        buildInfo(winner.probe, local)
     }
 
-    private fun parseFrom(probe: Probe, local: String): UpdateInfo? {
+    private fun buildInfo(probe: Probe, local: String): UpdateInfo? {
         val mirror = probe.mirror
-        val obj = JSONObject(httpGet(mirror.jsonUrl, 12000))
+        val obj = JSONObject(probe.body ?: return null)
         val remote = obj.optString("version", "")
         if (remote.isBlank()) return null
         if (!Versions.isNewer(remote, local)) return null
