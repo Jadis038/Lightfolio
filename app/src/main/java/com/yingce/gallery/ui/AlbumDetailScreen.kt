@@ -70,6 +70,9 @@ fun AlbumDetailScreen(
     // 分享到微信的进度与提示
     var sharing by remember { mutableStateOf(false) }
     var shareStatus by remember { mutableStateOf<String?>(null) }
+    // 分享方式菜单
+    var shareMenu by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // 提示 3 秒后自动消失
     androidx.compose.runtime.LaunchedEffect(shareStatus) {
@@ -239,41 +242,101 @@ fun AlbumDetailScreen(
 
         // 左下角：分享到微信（多图合并为一条消息）—— 选择模式下隐藏，避免与选择栏冲突
         if (!selectionMode) {
-            YingceGlass.GlassBox(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 20.dp, bottom = 28.dp)
-                    .width(96.dp)
-                    .height(48.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        // 点一次即分享**整个相册**的全部照片（不再要求先多选）
-                        if (sharing) return@clickable
-                        if (photos.isEmpty()) {
-                            shareStatus = "相册里还没有照片"
-                            return@clickable
-                        }
-                        sharing = true
-                        shareStatus = null
-                        val targets = photos
-                        scope.launch {
-                            val prepared = ShareToWeChat.prepare(context, targets)
-                            val sent = if (prepared.sendable) ShareToWeChat.send(context, prepared.uris) else false
-                            sharing = false
-                            shareStatus = when {
-                                !prepared.sendable -> "选中的照片读不到原图（可能已被移动或删除）"
-                                !sent -> "没有可用的分享目标"
-
-                                prepared.skipped > 0 ->
-                                    "已发送 ${prepared.uris.size} 张（${prepared.skipped} 张读不到原图，已跳过）"
-                                else -> null
+            Box(modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 28.dp)) {
+                YingceGlass.GlassBox(
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            if (photos.isEmpty()) {
+                                shareStatus = "相册里还没有照片"
+                            } else if (!sharing && !saving) {
+                                shareMenu = true
                             }
-                        }
-                    },
-                corner = 24.dp,
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (sharing) "准备中…" else "分享", style = MaterialTheme.typography.bodyMedium)
+                        },
+                    corner = 24.dp,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            when {
+                                sharing -> "准备中…"
+                                saving -> "处理中…"
+                                else -> "分享"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("微信发送图片")
+                                Text("整册多图，微信可能压缩画质", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        onClick = {
+                            shareMenu = false
+                            sharing = true
+                            shareStatus = null
+                            val targets = photos
+                            scope.launch {
+                                val prepared = ShareToWeChat.prepare(context, targets)
+                                val sent = if (prepared.sendable) ShareToWeChat.send(context, prepared.uris) else false
+                                sharing = false
+                                shareStatus = when {
+                                    !prepared.sendable -> "读不到原图（可能已被移动或删除）"
+                                    !sent -> "没有可用的分享目标"
+                                    prepared.skipped > 0 -> "已发送 ${prepared.uris.size} 张（${prepared.skipped} 张读不到原图，已跳过）"
+                                    else -> "已交给微信 ${prepared.uris.size} 张（是否压缩由微信决定）"
+                                }
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("打包原图（ZIP）发送")
+                                Text("保证原图，微信按文件传不压缩", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        onClick = {
+                            shareMenu = false
+                            sharing = true
+                            shareStatus = null
+                            val targets = photos
+                            scope.launch {
+                                val (zip, count) = AlbumShare.zipOriginal(context, targets, albumName)
+                                sharing = false
+                                if (zip == null) {
+                                    shareStatus = "打包失败：读不到原图"
+                                } else {
+                                    val sent = AlbumShare.sendFile(context, zip, "application/zip")
+                                    shareStatus = if (sent) "已打包 $count 张原图为 ZIP，微信里按文件发送" else "ZIP 已生成，但没有可用的分享目标"
+                                }
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("保存原图到相册")
+                                Text("存到 Pictures/影册，可在微信勾选原图发送", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        onClick = {
+                            shareMenu = false
+                            saving = true
+                            shareStatus = null
+                            val targets = photos
+                            scope.launch {
+                                val saved = AlbumShare.saveToGallery(context, targets)
+                                saving = false
+                                shareStatus = if (saved > 0) "已保存 $saved 张到 Pictures/影册" else "保存失败：读不到原图"
+                            }
+                        },
+                    )
                 }
             }
             // 分享状态提示（3 秒后自动消失）
@@ -419,6 +482,14 @@ object AlbumMembers {
             ?.mapNotNull { it.toLongOrNull() }
             ?.toSet()
             ?: emptySet()
+
+    /** 删除相册时清掉成员与显示开关（照片本身不动）。 */
+    fun remove(context: Context, album: String) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .remove("m_$album")
+            .remove("v_$album")
+            .apply()
+    }
 
     fun add(context: Context, album: String, ids: Set<Long>) {
         val merged = members(context, album) + ids

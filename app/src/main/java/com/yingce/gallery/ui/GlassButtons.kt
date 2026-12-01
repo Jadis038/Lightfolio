@@ -3,6 +3,7 @@ package com.yingce.gallery.ui
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,6 +101,8 @@ fun AlbumsScreen(
     onNewAlbum: () -> Unit,
     onOpenAll: () -> Unit,
     onOpenAlbum: (String) -> Unit = {},
+    /** 长按相册（用于删除） */
+    onLongPressAlbum: (String) -> Unit = {},
     topInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     LazyColumn(
@@ -154,7 +157,13 @@ fun AlbumsScreen(
         } else {
             items(albumNames) { name ->
                 YingceGlass.GlassBox(
-                    modifier = Modifier.fillMaxWidth().height(76.dp).clickable { onOpenAlbum(name) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(76.dp)
+                        .combinedClickable(
+                            onClick = { onOpenAlbum(name) },
+                            onLongClick = { onLongPressAlbum(name) },
+                        ),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -187,6 +196,15 @@ object AlbumStore {
             ?.split('\n')
             ?.filter { it.isNotBlank() }
             ?: emptyList()
+
+    fun remove(context: Context, name: String): List<String> {
+        val current = load(context).toMutableList()
+        current.removeAll { it == name }
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putString(KEY, current.joinToString("\n"))
+            .apply()
+        return current
+    }
 
     fun add(context: Context, name: String): List<String> {
         val current = load(context).toMutableList()

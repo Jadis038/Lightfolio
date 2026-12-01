@@ -82,6 +82,8 @@ fun YingceRoot() {
     var showAbout by remember { mutableStateOf(false) }
     // 更新检查结果（null = 无更新/未检查）
     var updateInfo by remember { mutableStateOf<com.yingce.gallery.data.UpdateChecker.UpdateInfo?>(null) }
+    // 待删除的相册（长按相册触发）
+    var pendingDeleteAlbum by remember { mutableStateOf<String?>(null) }
     var showNewAlbum by remember { mutableStateOf(false) }
     var albumNames by remember { mutableStateOf(AlbumStore.load(context)) }
     var openAlbum by remember { mutableStateOf<String?>(null) }
@@ -275,6 +277,7 @@ fun YingceRoot() {
                             onNewAlbum = { showNewAlbum = true },
                             onOpenAll = { tab = 0 },
                             onOpenAlbum = { openAlbum = it },
+                            onLongPressAlbum = { pendingDeleteAlbum = it },
                         )
                         mainPhotos.isEmpty() && filter.isActive -> NoMatchState(
                             onClearFilter = { filter = GalleryFilter() },
@@ -439,6 +442,34 @@ fun YingceRoot() {
                     },
                 )
             }
+            pendingDeleteAlbum?.let { album ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { pendingDeleteAlbum = null },
+                    title = { androidx.compose.material3.Text("删除相册「$album」？") },
+                    text = {
+                        androidx.compose.material3.Text(
+                            "只删除这个相册分类，相册里的照片不会被删除，仍保留在总相册中。",
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            AlbumStore.remove(context, album)
+                            AlbumMembers.remove(context, album)
+                            albumVersion++
+                            pendingDeleteAlbum = null
+                            statusLine = "已删除相册「$album」（照片未删除）"
+                        }) {
+                            androidx.compose.material3.Text("删除", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { pendingDeleteAlbum = null }) {
+                            androidx.compose.material3.Text("取消")
+                        }
+                    },
+                )
+            }
+
             updateInfo?.let { info ->
                 UpdateDialog(info = info, onDismiss = { updateInfo = null })
             }
