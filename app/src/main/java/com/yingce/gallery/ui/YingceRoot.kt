@@ -453,7 +453,7 @@ fun YingceRoot() {
                     },
                     confirmButton = {
                         androidx.compose.material3.TextButton(onClick = {
-                            AlbumStore.remove(context, album)
+                            albumNames = AlbumStore.remove(context, album)
                             AlbumMembers.remove(context, album)
                             albumVersion++
                             pendingDeleteAlbum = null

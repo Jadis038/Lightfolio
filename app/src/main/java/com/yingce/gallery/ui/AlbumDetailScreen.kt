@@ -273,7 +273,7 @@ fun AlbumDetailScreen(
                         text = {
                             Column {
                                 Text("微信发送图片")
-                                Text("整册多图，微信可能压缩画质", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("整册多图；微信端可能压缩画质", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
                         onClick = {
@@ -297,32 +297,8 @@ fun AlbumDetailScreen(
                     DropdownMenuItem(
                         text = {
                             Column {
-                                Text("打包原图（ZIP）发送")
-                                Text("保证原图，微信按文件传不压缩", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        onClick = {
-                            shareMenu = false
-                            sharing = true
-                            shareStatus = null
-                            val targets = photos
-                            scope.launch {
-                                val (zip, count) = AlbumShare.zipOriginal(context, targets, albumName)
-                                sharing = false
-                                if (zip == null) {
-                                    shareStatus = "打包失败：读不到原图"
-                                } else {
-                                    val sent = AlbumShare.sendFile(context, zip, "application/zip")
-                                    shareStatus = if (sent) "已打包 $count 张原图为 ZIP，微信里按文件发送" else "ZIP 已生成，但没有可用的分享目标"
-                                }
-                            }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Column {
                                 Text("保存原图到相册")
-                                Text("存到 Pictures/影册，可在微信勾选原图发送", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("存到 Pictures/影册；微信里选图并勾「原图」，可无损发送", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
                         onClick = {

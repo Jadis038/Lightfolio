@@ -1,8 +1,8 @@
 {
-    "version":  "V1.54",
-    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.54/yingce-v1.54.apk",
-    "sizeBytes":  37919845,
-    "sha256":  "BD379F5D5A05AEB18A9BB018BCFD761D16AFF0D8835ACD53C4CC918F8AD96C0C",
+    "version":  "V1.55",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.55/yingce-v1.55.apk",
+    "sizeBytes":  37919853,
+    "sha256":  "E3FBCA3EC7C294D15B27A273F26679AA7B37FD46B4F7CB61A8F739F2AC59A577",
     "publishedAt":  "2026-12-01",
-    "notes":  "V1.54：相册列表长按可删除相册（照片不删）；分享新增 ZIP 打包原图与保存原图到相册，微信不再只能收到压缩图"
+    "notes":  "V1.55"
 }
