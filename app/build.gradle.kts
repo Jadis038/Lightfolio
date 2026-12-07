@@ -21,8 +21,8 @@ android {
         applicationId = "com.yingce.gallery"
         minSdk = 29
         targetSdk = 36
-        versionCode = 33
-        versionName = "V1.55"
+        versionCode = 34
+        versionName = "V1.56"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 发布要求：仅 arm64-v8a。
@@ -107,6 +107,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
     implementation("io.coil-kt.coil3:coil-compose:3.5.0")
+    // SAF 文件夹递归遍历（批量导入用）
+    implementation("androidx.documentfile:documentfile:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
 

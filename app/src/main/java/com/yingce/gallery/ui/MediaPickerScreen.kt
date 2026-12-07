@@ -53,8 +53,13 @@ import kotlinx.coroutines.withContext
 /**
  * 应用内相册选择器（MediaStore 来源）。
  *
+ * V1.56 起**按相册（bucket）浏览**，与系统相册一致：
+ *  - 第一级：相册列表（封面 + 名称 + 张数），外加「全部照片」入口
+ *  - 第二级：进入某个相册后按网格多选
+ *  - 选择结果跨相册累积，不会被"只分照片/视频"的筛选挡住
+ *
  * Android 14+ 用户可能只授予"部分照片"（READ_MEDIA_VISUAL_USER_SELECTED），
- * 此时顶部出现"申请访问全部"入口，点击后再次请求 READ_MEDIA_IMAGES。
+ * 此时顶部出现"申请访问全部"入口。
  */
 @Composable
 fun MediaPickerScreen(
@@ -65,17 +70,25 @@ fun MediaPickerScreen(
     var fullAccess by remember { mutableStateOf(GalleryAccess.hasFullAccess(context)) }
     var partialAccess by remember { mutableStateOf(GalleryAccess.hasPartialAccess(context)) }
     var images by remember { mutableStateOf<List<DeviceImage>>(emptyList()) }
-    // 0=全部（照片+视频） 1=照片 2=视频
-    var category by remember { mutableStateOf(0) }
-    val shown = remember(images, category) {
-        when (category) {
-            1 -> images.filter { !com.yingce.gallery.data.MediaTypes.isVideoByName(it.displayName) }
-            2 -> images.filter { com.yingce.gallery.data.MediaTypes.isVideoByName(it.displayName) }
-            else -> images
-        }
-    }
     var loading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    // null = 相册列表；"__ALL__" = 全部照片；其它 = 相册名
+    var openedAlbum by remember { mutableStateOf<String?>(null) }
+
+    val albums = remember(images) {
+        images.groupBy { it.bucketName.ifBlank { "其它" } }
+            .map { (name, list) -> name to list.sortedByDescending { it.dateModifiedMs } }
+            .sortedByDescending { it.second.size }
+    }
+
+    val shownInAlbum: List<DeviceImage> = remember(images, openedAlbum) {
+        when (val key = openedAlbum) {
+            null -> emptyList()
+            "__ALL__" -> images
+            else -> images.filter { it.bucketName.ifBlank { "其它" } == key }
+                .sortedByDescending { it.dateModifiedMs }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -94,7 +107,6 @@ fun MediaPickerScreen(
     LaunchedEffect(fullAccess, partialAccess) {
         if (GalleryAccess.hasAnyAccess(context)) {
             loading = true
-            // M6：图片 + 视频一起列出，按修改时间倒序
             val imgs = withContext(Dispatchers.IO) { MediaStoreSource.queryImages(context) }
             val vids = withContext(Dispatchers.IO) { MediaStoreSource.queryVideos(context) }
             images = (imgs + vids).sortedByDescending { it.dateModifiedMs }
@@ -102,7 +114,9 @@ fun MediaPickerScreen(
         }
     }
 
-    androidx.activity.compose.BackHandler(enabled = true) { onClose() }
+    androidx.activity.compose.BackHandler(enabled = true) {
+        if (openedAlbum != null) openedAlbum = null else onClose()
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -111,13 +125,24 @@ fun MediaPickerScreen(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (openedAlbum != null) {
+                    TextButton(onClick = { openedAlbum = null }) { Text("← 相册") }
+                }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("从相册选择", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = when (val key = openedAlbum) {
+                            null -> "从相册选择"
+                            "__ALL__" -> "全部照片"
+                            else -> key
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     Text(
                         text = when {
                             !GalleryAccess.hasAnyAccess(context) -> "尚未授权"
                             partialAccess -> "仅能访问部分照片"
-                            else -> "已选 ${selected.size} 张"
+                            openedAlbum == null -> "${albums.size} 个相册 · 已选 ${selected.size}"
+                            else -> "${shownInAlbum.size} 张 · 已选 ${selected.size}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -126,7 +151,7 @@ fun MediaPickerScreen(
                 TextButton(onClick = onClose) { Text("关闭") }
             }
 
-            // 部分授权提示 + 申请全部
+            // 部分授权提示
             if (partialAccess && !fullAccess) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -176,35 +201,46 @@ fun MediaPickerScreen(
                     }
                 }
 
-                else -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // ---------- 第一级：相册列表 ----------
+                openedAlbum == null -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        listOf("全部", "照片", "视频").forEachIndexed { idx, label ->
-                            val on = category == idx
-                            androidx.compose.material3.Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .clickable { category = idx },
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (on) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
+                        item {
+                            AlbumCard(
+                                title = "全部照片",
+                                count = images.size,
+                                coverUri = images.firstOrNull()?.uri,
+                                isAll = true,
+                                onClick = { openedAlbum = "__ALL__" },
+                            )
+                        }
+                        items(albums, key = { it.first }) { (name, list) ->
+                            AlbumCard(
+                                title = name,
+                                count = list.size,
+                                coverUri = list.firstOrNull()?.uri,
+                                isAll = false,
+                                onClick = { openedAlbum = name },
+                            )
                         }
                     }
+                    BottomBar(
+                        total = images.size,
+                        selectedCount = selected.size,
+                        onImport = {
+                            val items = images.filter { it.id in selected }.map { it.toImportItem() }
+                            onConfirm(items)
+                        },
+                    )
+                }
+
+                // ---------- 第二级：相册内多选 ----------
+                else -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
                         modifier = Modifier.weight(1f),
@@ -212,88 +248,153 @@ fun MediaPickerScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(shown, key = { it.id }) { image ->
-                            val isSelected = image.id in selected
-                            Box(
-                                modifier = Modifier
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .clickable {
-                                        selected = if (isSelected) selected - image.id else selected + image.id
-                                    },
-                            ) {
-                                if (com.yingce.gallery.data.MediaTypes.isVideoByName(image.displayName)) {
-                                    VideoThumbnail(model = image.uri, modifier = Modifier.fillMaxSize())
-                                } else {
-                                    AsyncImage(
-                                        model = image.uri,
-                                        contentDescription = image.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                if (isSelected) {
-                                    Box(
-                                        Modifier.fillMaxSize()
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(3.dp)
-                                            .size(18.dp)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(MaterialTheme.colorScheme.primary),
-                                        contentAlignment = Alignment.Center,
-                                    ) { Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall) }
-                                }
-                                Text(
-                                    text = image.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .fillMaxWidth()
-                                        .background(Color.Black.copy(alpha = 0.35f))
-                                        .padding(horizontal = 3.dp, vertical = 1.dp),
-                                )
-                            }
+                        items(shownInAlbum, key = { it.id }) { image ->
+                            MediaCell(
+                                image = image,
+                                selected = image.id in selected,
+                                onClick = {
+                                    selected = if (image.id in selected) {
+                                        selected - image.id
+                                    } else {
+                                        selected + image.id
+                                    }
+                                },
+                            )
                         }
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "共 ${images.size} 张",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            enabled = selected.isNotEmpty(),
-                            onClick = {
-                                val items = images.filter { it.id in selected }.map { image ->
-                                    ImportItem(
-                                        uri = image.uri,
-                                        displayName = image.displayName,
-                                        sizeBytes = image.sizeBytes,
-                                        mimeType = image.mimeType,
-                                        // 拍摄时间优先用 MediaStore 的 DATE_TAKEN（秒 -> 毫秒）
-                                        fileTime = image.dateTakenMs.takeIf { it > 0 } ?: image.dateModifiedMs,
-                                        sourceKind = SourceKind.MEDIASTORE,
-                                    )
-                                }
-                                onConfirm(items)
-                            },
-                        ) { Text(if (selected.isEmpty()) "导入" else "导入 ${selected.size} 张") }
-                    }
+                    BottomBar(
+                        total = shownInAlbum.size,
+                        selectedCount = selected.size,
+                        onImport = {
+                            val items = images.filter { it.id in selected }.map { it.toImportItem() }
+                            onConfirm(items)
+                        },
+                    )
                 }
             }
+        }
+    }
+}
+
+private fun DeviceImage.toImportItem(): ImportItem = ImportItem(
+    uri = uri,
+    displayName = displayName,
+    sizeBytes = sizeBytes,
+    mimeType = mimeType,
+    // 拍摄时间优先用 MediaStore 的 DATE_TAKEN（秒 -> 毫秒）
+    fileTime = dateTakenMs.takeIf { it > 0 } ?: dateModifiedMs,
+    sourceKind = SourceKind.MEDIASTORE,
+)
+
+@Composable
+private fun AlbumCard(
+    title: String,
+    count: Int,
+    coverUri: android.net.Uri?,
+    isAll: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            if (coverUri != null) {
+                AsyncImage(
+                    model = coverUri,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (isAll) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("全部", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            "$count 张",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun MediaCell(image: DeviceImage, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick),
+    ) {
+        if (com.yingce.gallery.data.MediaTypes.isVideoByName(image.displayName)) {
+            VideoThumbnail(model = image.uri, modifier = Modifier.fillMaxSize())
+        } else {
+            AsyncImage(
+                model = image.uri,
+                contentDescription = image.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (selected) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(3.dp)
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) { Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+        }
+        Text(
+            text = image.displayName,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.35f))
+                .padding(horizontal = 3.dp, vertical = 1.dp),
+        )
+    }
+}
+
+@Composable
+private fun BottomBar(total: Int, selectedCount: Int, onImport: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "共 $total 张",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Button(enabled = selectedCount > 0, onClick = onImport) {
+            Text(if (selectedCount == 0) "导入" else "导入 $selectedCount 张")
         }
     }
 }

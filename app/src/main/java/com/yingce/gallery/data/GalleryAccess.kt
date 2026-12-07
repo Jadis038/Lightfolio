@@ -74,6 +74,9 @@ data class DeviceImage(
     val mimeType: String?,
     val dateModifiedMs: Long,
     val dateTakenMs: Long,
+    /** MediaStore 的相册（bucket）信息，用于"按相册浏览" */
+    val bucketId: Long = 0L,
+    val bucketName: String = "",
 )
 
 object MediaStoreSource {
@@ -100,6 +103,8 @@ object MediaStoreSource {
             MediaStore.Video.Media.MIME_TYPE,
             MediaStore.Video.Media.DATE_MODIFIED,
             MediaStore.Video.Media.DATE_TAKEN,
+            MediaStore.Video.Media.BUCKET_ID,
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
         )
 
         fun addFrom(uri: android.net.Uri, selection: String?, args: Array<String>?) {
@@ -112,6 +117,8 @@ object MediaStoreSource {
                         val mimeIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
                         val modIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
                         val takenIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_TAKEN)
+                        val bucketIdIdx = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_ID)
+                        val bucketNameIdx = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
                         while (cursor.moveToNext() && out.size < limit) {
                             val id = cursor.getLong(idIdx)
                             val name = cursor.getString(nameIdx) ?: continue
@@ -130,6 +137,8 @@ object MediaStoreSource {
                                 mimeType = mime,
                                 dateModifiedMs = mod,
                                 dateTakenMs = taken,
+                                bucketId = if (bucketIdIdx >= 0 && !cursor.isNull(bucketIdIdx)) cursor.getLong(bucketIdIdx) else 0L,
+                                bucketName = if (bucketNameIdx >= 0 && !cursor.isNull(bucketNameIdx)) cursor.getString(bucketNameIdx) ?: "" else "",
                             )
                         }
                     }
@@ -156,6 +165,8 @@ object MediaStoreSource {
             MediaStore.Files.FileColumns.MIME_TYPE,
             MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.DATE_TAKEN,
+            MediaStore.Files.FileColumns.BUCKET_ID,
+            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
         )
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ? OR " +
             "${MediaStore.Files.FileColumns.MIME_TYPE} LIKE 'image/%'"
@@ -176,6 +187,8 @@ object MediaStoreSource {
                 val mimeIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
                 val modIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
                 val takenIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
+                val bucketIdIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.BUCKET_ID)
+                val bucketNameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)
 
                 while (cursor.moveToNext() && out.size < limit) {
                     val id = cursor.getLong(idIdx)
@@ -193,6 +206,8 @@ object MediaStoreSource {
                         mimeType = mime,
                         dateModifiedMs = mod,
                         dateTakenMs = taken,
+                        bucketId = if (bucketIdIdx >= 0 && !cursor.isNull(bucketIdIdx)) cursor.getLong(bucketIdIdx) else 0L,
+                        bucketName = if (bucketNameIdx >= 0 && !cursor.isNull(bucketNameIdx)) cursor.getString(bucketNameIdx) ?: "" else "",
                     )
                 }
             }

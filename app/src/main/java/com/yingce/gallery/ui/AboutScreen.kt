@@ -1,6 +1,8 @@
 package com.yingce.gallery.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -22,9 +25,16 @@ import androidx.compose.ui.unit.dp
  * 文案按用户给定内容原样展示；后续如需补充版本号/许可信息，加在这里。
  */
 @Composable
-fun AboutScreen(onBack: () -> Unit, onShowUpdate: (com.yingce.gallery.data.UpdateChecker.UpdateInfo) -> Unit = {}) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    onShowUpdate: (com.yingce.gallery.data.UpdateChecker.UpdateInfo) -> Unit = {},
+    onOpenStorageDir: () -> Unit = {},
+    onImportFolder: () -> Unit = {},
+) {
     // 返回键/侧滑手势先退出本页，不要直接退出应用
     androidx.activity.compose.BackHandler(enabled = true) { onBack() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val storagePath = remember(ctx) { AppStorage.displayPath(ctx) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -64,6 +74,38 @@ fun AboutScreen(onBack: () -> Unit, onShowUpdate: (com.yingce.gallery.data.Updat
                         "联网说明：本软件唯一的联网用途是检查更新（访问 GitHub）。" +
                             "关闭「启动自动检查」后，App 不会发起任何网络请求。" +
                             "不收集、不上传任何个人数据。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // 存储目录：方便一次性导入大量文件
+            YingceGlass.GlassBox(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    InfoLine("存储与批量导入")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onOpenStorageDir) { Text("打开 App 存储目录") }
+                        TextButton(onClick = onImportFolder) { Text("从文件夹批量导入") }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "照片目录：${storagePath}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "说明：这是 App 私有目录，Android 不允许文件管理器直接打开（系统限制）。" +
+                            "「打开 App 存储目录」会尽力唤起文件管理器的应用专属目录，部分机型会失败。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "批量导入请用「从文件夹批量导入」：先把照片拷到任意文件夹（如 Download/影册），" +
+                            "再选该文件夹，App 会递归读取全部图片一次性导入。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

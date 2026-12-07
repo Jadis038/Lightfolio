@@ -210,6 +210,29 @@ fun YingceRoot() {
         }
     }
 
+    // SAF 文件夹批量导入：用户选一个目录，递归读取其中所有图片/视频
+    val folderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        scope.launch {
+            statusLine = "正在扫描文件夹…"
+            val items = withContext(Dispatchers.IO) { AppStorage.collectFromTree(context, uri) }
+            if (items.isEmpty()) {
+                statusLine = "该文件夹里没有可导入的图片或视频"
+            } else {
+                statusLine = "找到 ${items.size} 个文件"
+                pendingItems = items
+            }
+        }
+    }
+
     // 总相册过滤：被「不显示在总相册」的相册独占的照片，不进入主网格；
     // 如果同一张照片也属于某个可见相册，则仍然显示（可见优先）。
     val mainPhotos = remember(photos, albumNames, albumVersion) {
@@ -481,6 +504,20 @@ fun YingceRoot() {
                         showAbout = false
                         updateInfo = info
                     },
+                    onOpenStorageDir = {
+                        val ok = AppStorage.openExternalDir(context)
+                        if (!ok) {
+                            val opened = AppStorage.openFileManagerRoot(context)
+                            statusLine = if (opened) {
+                                "已打开文件管理；照片目录：${AppStorage.displayPath(context)}"
+                            } else {
+                                "照片目录：${AppStorage.displayPath(context)}"
+                            }
+                        } else {
+                            statusLine = "已打开 App 存储目录"
+                        }
+                    },
+                    onImportFolder = { folderLauncher.launch(null) },
                 )
             }
 
