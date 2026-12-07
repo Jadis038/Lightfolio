@@ -90,6 +90,6 @@ enum class SourceKind { MEDIASTORE, SAF }
 
 enum class ImportMode { COPY, REFERENCE }
 
-enum class TakenAtSource { EXIF, FILE }
+enum class TakenAtSource { EXIF, FILE, NAME, UNKNOWN }
 
 enum class PhotoState { OK, MISSING }

@@ -77,6 +77,8 @@ data class DeviceImage(
     /** MediaStore 的相册（bucket）信息，用于"按相册浏览" */
     val bucketId: Long = 0L,
     val bucketName: String = "",
+    /** DATE_ADDED（创建媒体日期），视频排序优先用它 */
+    val dateAddedMs: Long = 0L,
 )
 
 object MediaStoreSource {
@@ -105,6 +107,7 @@ object MediaStoreSource {
             MediaStore.Video.Media.DATE_TAKEN,
             MediaStore.Video.Media.BUCKET_ID,
             MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Video.Media.DATE_ADDED,
         )
 
         fun addFrom(uri: android.net.Uri, selection: String?, args: Array<String>?) {
@@ -119,6 +122,7 @@ object MediaStoreSource {
                         val takenIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_TAKEN)
                         val bucketIdIdx = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_ID)
                         val bucketNameIdx = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                        val addedIdx = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
                         while (cursor.moveToNext() && out.size < limit) {
                             val id = cursor.getLong(idIdx)
                             val name = cursor.getString(nameIdx) ?: continue
@@ -139,6 +143,7 @@ object MediaStoreSource {
                                 dateTakenMs = taken,
                                 bucketId = if (bucketIdIdx >= 0 && !cursor.isNull(bucketIdIdx)) cursor.getLong(bucketIdIdx) else 0L,
                                 bucketName = if (bucketNameIdx >= 0 && !cursor.isNull(bucketNameIdx)) cursor.getString(bucketNameIdx) ?: "" else "",
+                                dateAddedMs = if (addedIdx >= 0 && !cursor.isNull(addedIdx)) cursor.getLong(addedIdx) * 1000L else 0L,
                             )
                         }
                     }

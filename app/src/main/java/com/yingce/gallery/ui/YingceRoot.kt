@@ -210,6 +210,22 @@ fun YingceRoot() {
         }
     }
 
+    // 一次性：把拍摄时间按 EXIF / 文件名日期重算一遍，修好"排序乱"的老数据
+    // 注意：必须等照片列表真正加载出来再触发，否则会在"空列表"时白跑一次
+    androidx.compose.runtime.LaunchedEffect(photos.size > 0) {
+        if (photos.isEmpty()) return@LaunchedEffect
+        if (!com.yingce.gallery.data.DateRepair.isDone(context)) {
+            statusLine = "正在整理拍摄时间…"
+            val changed = runCatching {
+                com.yingce.gallery.data.DateRepair.repairAll(context, dao) { done, total ->
+                    if (done % 100 == 0) statusLine = "正在整理拍摄时间… $done/$total"
+                }
+            }.getOrDefault(0)
+            com.yingce.gallery.data.DateRepair.markDone(context)
+            statusLine = if (changed > 0) "已修正 $changed 张的拍摄时间" else "拍摄时间已是最新"
+        }
+    }
+
     // SAF 文件夹批量导入：用户选一个目录，递归读取其中所有图片/视频
     val folderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()

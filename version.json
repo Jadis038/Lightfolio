@@ -1,8 +1,8 @@
 {
-    "version":  "V1.56",
-    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.56/yingce-v1.56.apk",
+    "version":  "V1.59",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.59/yingce-v1.59.apk",
     "sizeBytes":  37952621,
-    "sha256":  "E93F0EF8A4EE8BA8B8067A8BF5696D426520E181D56C342522A03E50F0B1E9F5",
+    "sha256":  "0BBE39E8EE3F206F99A330CA1BFC457520767830C9DF78DFAD1D5A682390E25E",
     "publishedAt":  "2026-12-07",
-    "notes":  "V1.56: picker shows device albums; About page adds open-storage-dir and bulk folder import"
+    "notes":  "V1.59: sort by capture date (videos: media created date), newest first; undated items go last"
 }

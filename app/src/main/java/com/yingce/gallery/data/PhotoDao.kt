@@ -23,15 +23,15 @@ interface PhotoDao {
                OR (:place = 0 AND gps_lat IS NULL)
                OR (:place = 1 AND gps_lat IS NOT NULL))
           AND taken_at BETWEEN :from AND :to
-        ORDER BY taken_at DESC, id DESC
+        ORDER BY CASE WHEN taken_at_source = 'UNKNOWN' THEN 1 ELSE 0 END, taken_at DESC, id DESC
         """
     )
     fun observeFiltered(make: String?, place: Int, from: Long, to: Long): Flow<List<Photo>>
 
-    @Query("SELECT * FROM photos ORDER BY taken_at DESC, id DESC")
+    @Query("SELECT * FROM photos ORDER BY CASE WHEN taken_at_source = 'UNKNOWN' THEN 1 ELSE 0 END, taken_at DESC, id DESC")
     fun observeAll(): Flow<List<Photo>>
 
-    @Query("SELECT * FROM photos ORDER BY taken_at DESC, id DESC")
+    @Query("SELECT * FROM photos ORDER BY CASE WHEN taken_at_source = 'UNKNOWN' THEN 1 ELSE 0 END, taken_at DESC, id DESC")
     suspend fun getAll(): List<Photo>
 
     @Query("SELECT COUNT(*) FROM photos")
@@ -52,6 +52,9 @@ interface PhotoDao {
 
     @Query("SELECT MIN(taken_at) FROM photos")
     suspend fun minTakenAt(): Long?
+
+    @Query("UPDATE photos SET taken_at = :takenAt, taken_at_source = :source WHERE id = :id")
+    suspend fun updateTakenAt(id: Long, takenAt: Long, source: String)
 
     @Insert
     suspend fun insert(photo: Photo): Long

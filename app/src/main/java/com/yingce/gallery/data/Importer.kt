@@ -158,7 +158,12 @@ class Importer(
             PhotoExif(fileName = item.displayName, formatLabel = "", sizeBytes = staging.length())
         )
 
-        val takenAt = exif.takenAtEpochMs ?: item.fileTime.takeIf { it > 0 } ?: System.currentTimeMillis()
+        // 顺序：EXIF 拍摄时间 -> 文件名里的日期 -> 文件时间 -> 现在
+        val fromName = com.yingce.gallery.data.DateHeuristics.parseFromName(item.displayName)
+        val takenAt = exif.takenAtEpochMs
+            ?: fromName
+            ?: item.fileTime.takeIf { it > 0 }
+            ?: System.currentTimeMillis()
         val takenSource = if (exif.takenAtEpochMs != null) TakenAtSource.EXIF else TakenAtSource.FILE
 
         val storedName: String?

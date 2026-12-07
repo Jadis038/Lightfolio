@@ -276,15 +276,23 @@ fun MediaPickerScreen(
     }
 }
 
-private fun DeviceImage.toImportItem(): ImportItem = ImportItem(
-    uri = uri,
-    displayName = displayName,
-    sizeBytes = sizeBytes,
-    mimeType = mimeType,
-    // 拍摄时间优先用 MediaStore 的 DATE_TAKEN（秒 -> 毫秒）
-    fileTime = dateTakenMs.takeIf { it > 0 } ?: dateModifiedMs,
-    sourceKind = SourceKind.MEDIASTORE,
-)
+private fun DeviceImage.toImportItem(): ImportItem {
+    // 图片：DATE_TAKEN（拍摄）优先；视频没有 EXIF，按"创建媒体日期" DATE_ADDED 优先
+    val isVideo = com.yingce.gallery.data.MediaTypes.isVideoByName(displayName)
+    val time = if (isVideo) {
+        dateAddedMs.takeIf { it > 0 } ?: dateModifiedMs.takeIf { it > 0 } ?: dateTakenMs
+    } else {
+        dateTakenMs.takeIf { it > 0 } ?: dateModifiedMs
+    }
+    return ImportItem(
+        uri = uri,
+        displayName = displayName,
+        sizeBytes = sizeBytes,
+        mimeType = mimeType,
+        fileTime = time,
+        sourceKind = SourceKind.MEDIASTORE,
+    )
+}
 
 @Composable
 private fun AlbumCard(
