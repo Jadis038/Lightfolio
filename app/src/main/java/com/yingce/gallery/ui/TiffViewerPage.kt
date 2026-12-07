@@ -52,7 +52,20 @@ fun TiffViewerPage(
         }
         bitmap = result.first
         note = result.second
-        result.first?.let { onLoaded(it.width, it.height) }
+        result.first?.let { bmp ->
+            onLoaded(bmp.width, bmp.height)
+            // TIFF 可能是 16bit PQ（HDR）：按位图真实色彩空间切换窗口模式
+            val kind = HdrDisplay.classifyBitmap(bmp)
+            (context as? android.app.Activity)?.let { a -> HdrDisplay.applyWindowColorMode(a, kind) }
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(photo.id) {
+        onDispose {
+            (context as? android.app.Activity)?.let { a ->
+                HdrDisplay.applyWindowColorMode(a, HdrDisplay.Kind.SDR)
+            }
+        }
     }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {

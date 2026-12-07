@@ -143,11 +143,10 @@ fun ViewerScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        AsyncImage(
-                            model = PhotoSource.model(context, photo),
-                            contentDescription = photo.displayName,
-                            contentScale = ContentScale.Fit,
-                            onSuccess = { s -> intrinsicWidth = s.result.image.width },
+                        // 普通图片走 HDR 感知解码：保留源色彩空间（P3/2020），HDR 文件切窗口色彩模式
+                        HdrImageViewerPage(
+                            photo = photo,
+                            onLoaded = { w, _ -> intrinsicWidth = w },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

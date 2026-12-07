@@ -1,8 +1,8 @@
 {
-    "version":  "V1.59",
-    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.59/yingce-v1.59.apk",
-    "sizeBytes":  37952621,
-    "sha256":  "0BBE39E8EE3F206F99A330CA1BFC457520767830C9DF78DFAD1D5A682390E25E",
+    "version":  "V1.61",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.61/yingce-v1.61.apk",
+    "sizeBytes":  37985409,
+    "sha256":  "A2A62479557F1E64C1F23DEF44D38BD562A8977F537EF5E2E2BB58128ADF41F0",
     "publishedAt":  "2026-12-07",
-    "notes":  "V1.59: sort by capture date (videos: media created date), newest first; undated items go last"
+    "notes":  "V1.61: HDR/wide-gamut display (window color mode, PQ AVIF \u0026 16bit PQ TIFF, gamut compression to screen)"
 }
