@@ -54,17 +54,19 @@ fun TiffViewerPage(
         note = result.second
         result.first?.let { bmp ->
             onLoaded(bmp.width, bmp.height)
-            // TIFF 可能是 16bit PQ（HDR）：按位图真实色彩空间切换窗口模式
-            val kind = HdrDisplay.classifyBitmap(bmp)
-            (context as? android.app.Activity)?.let { a -> HdrDisplay.applyWindowColorMode(a, kind) }
+            // HDR TIFF（16bit + PQ/HLG）观看时拉满亮度，否则高光没有余量
+            val activity = context as? android.app.Activity
+            if (activity != null) {
+                val file = PhotoSource.fileOf(context, photo)
+                val isHdr = file != null && com.yingce.gallery.format.TiffDecoder.peekIsHdr(file)
+                if (isHdr) ScreenCapability.boostBrightness(activity)
+            }
         }
     }
 
     androidx.compose.runtime.DisposableEffect(photo.id) {
         onDispose {
-            (context as? android.app.Activity)?.let { a ->
-                HdrDisplay.applyWindowColorMode(a, HdrDisplay.Kind.SDR)
-            }
+            (context as? android.app.Activity)?.let { a -> ScreenCapability.restoreBrightness(a) }
         }
     }
 

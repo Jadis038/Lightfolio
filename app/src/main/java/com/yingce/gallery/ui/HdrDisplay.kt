@@ -144,14 +144,21 @@ fun HdrImageViewerPage(
                 HdrDisplay.Kind.WIDE_GAMUT -> "广色域"
                 HdrDisplay.Kind.SDR -> ""
             }
-            (context as? Activity)?.let { a -> HdrDisplay.applyWindowColorMode(a, it.kind) }
+            (context as? Activity)?.let { a ->
+                HdrDisplay.applyWindowColorMode(a, it.kind)
+                // HDR 内容：把窗口亮度拉到最高，否则高光没有余量，看起来和 SDR 一样平
+                if (it.kind == HdrDisplay.Kind.HDR) ScreenCapability.boostBrightness(a)
+            }
             onLoaded(it.bitmap.width, it.bitmap.height)
         }
     }
 
     DisposableEffect(photo.id) {
         onDispose {
-            (context as? Activity)?.let { HdrDisplay.applyWindowColorMode(it, HdrDisplay.Kind.SDR) }
+            (context as? Activity)?.let { a ->
+                HdrDisplay.applyWindowColorMode(a, HdrDisplay.Kind.SDR)
+                ScreenCapability.restoreBrightness(a)
+            }
         }
     }
 

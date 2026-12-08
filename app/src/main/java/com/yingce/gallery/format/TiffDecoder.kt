@@ -44,6 +44,16 @@ object TiffDecoder {
         val rowBytes: Int get() = width * samplesPerPixel * bytesPerSample
     }
 
+    /** 轻量探测：这个 TIFF 是否是 HDR（16bit + PQ/HLG）。 */
+    fun peekIsHdr(file: File): Boolean = runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            val t = readTags(raf) ?: return false
+            if (t.bitsPerSample <= 8) return false
+            val p = colorProfileOf(t) ?: return false
+            p.pq
+        }
+    }.getOrDefault(false)
+
     fun decodeScaled(file: File, targetWidth: Int): Bitmap? = runCatching {
         RandomAccessFile(file, "r").use { raf ->
             val t = readTags(raf) ?: return null
@@ -53,12 +63,13 @@ object TiffDecoder {
             val outW = (t.width / scale).toInt().coerceAtLeast(1)
             val outH = (t.height / scale).toInt().coerceAtLeast(1)
 
-            // HDR 路径：16bit + 可识别 ICC → RGBA_F16 + 该色彩空间（PQ 会转成线性光）
+            // HDR 路径：16bit + 可识别 ICC → 解码后做色调映射，输出正常亮度的 sRGB。
+            // （之前直接标 BT2020_PQ 交给系统 HDR 管线，实测在手机上会显示得很暗）
             val profile = colorProfileOf(t)
             val hdr = t.bitsPerSample > 8 && profile != null
 
             if (hdr) {
-                decodeHdr(raf, t, scale, outW, outH, profile!!)
+                decodeToneMapped(raf, t, scale, outW, outH, profile!!)
             } else {
                 decodeSdr(raf, t, scale, outW, outH)
             }
@@ -69,28 +80,73 @@ object TiffDecoder {
      * 由 ICC 描述串映射到**系统命名色彩空间**（不要自建 Rgb 空间：
      * 自定义空间在 Bitmap 上会变成 "Unknown"，HDR 管线不认）。
      */
-    private data class Profile(val space: ColorSpace, val pq: Boolean)
+    /**
+     * 色域剖面：记录来源色域、是否 PQ，以及"源线性 → sRGB 线性"的 3x3 矩阵。
+     */
+    private data class Profile(
+        val space: ColorSpace,
+        val pq: Boolean,
+        val toSrgbMatrix: FloatArray,
+    )
+
+    // 源色域 → XYZ（D65）
+    private val BT2020_TO_XYZ = floatArrayOf(
+        0.636958f, 0.144617f, 0.168881f,
+        0.262700f, 0.677998f, 0.059302f,
+        0.000000f, 0.028073f, 1.060985f,
+    )
+    private val P3_TO_XYZ = floatArrayOf(
+        0.486570f, 0.265667f, 0.198217f,
+        0.228974f, 0.691738f, 0.079287f,
+        0.000000f, 0.045113f, 1.043944f,
+    )
+    private val ADOBE_TO_XYZ = floatArrayOf(
+        0.576730f, 0.185554f, 0.188185f,
+        0.297376f, 0.627349f, 0.075274f,
+        0.027034f, 0.070687f, 0.991108f,
+    )
+    // XYZ → sRGB 线性
+    private val XYZ_TO_SRGB = floatArrayOf(
+        3.240454f, -1.537138f, -0.498531f,
+        -0.969266f, 1.876010f, 0.041556f,
+        0.055643f, -0.204025f, 1.057225f,
+    )
+
+    /** 3x3 行主序矩阵相乘。 */
+    private fun matMul(a: FloatArray, b: FloatArray): FloatArray {
+        val out = FloatArray(9)
+        for (r in 0 until 3) {
+            for (col in 0 until 3) {
+                var sum = 0f
+                for (k in 0 until 3) sum += a[r * 3 + k] * b[k * 3 + col]
+                out[r * 3 + col] = sum
+            }
+        }
+        return out
+    }
 
     private fun colorProfileOf(t: Tags): Profile? {
         val icc = t.iccProfile ?: return null
-        val text = String(icc, Charsets.ISO_8859_1)
-        val lower = text.lowercase()
+        val lower = String(icc, Charsets.ISO_8859_1).lowercase()
 
         fun named(name: ColorSpace.Named): ColorSpace? =
             runCatching { ColorSpace.get(name) }.getOrNull()
 
         val isPq = lower.contains("pq") || lower.contains("2084")
-        val isHlg = lower.contains("hlg") || lower.contains("2100 hlg")
+        val isHlg = lower.contains("hlg")
         val is2020 = lower.contains("2020")
 
         return when {
-            is2020 && isPq -> named(ColorSpace.Named.BT2020_PQ)?.let { Profile(it, true) }
-            is2020 && isHlg -> named(ColorSpace.Named.BT2020_HLG)?.let { Profile(it, true) }
-            is2020 -> named(ColorSpace.Named.BT2020)?.let { Profile(it, false) }
-            lower.contains("display p3") || lower.contains("p3") ->
-                named(ColorSpace.Named.DISPLAY_P3)?.let { Profile(it, false) }
-            lower.contains("adobe rgb") ->
-                named(ColorSpace.Named.ADOBE_RGB)?.let { Profile(it, false) }
+            is2020 && isPq -> named(ColorSpace.Named.BT2020_PQ)
+                ?.let { Profile(it, true, matMul(XYZ_TO_SRGB, BT2020_TO_XYZ)) }
+            is2020 && isHlg -> named(ColorSpace.Named.BT2020_HLG)
+                ?.let { Profile(it, true, matMul(XYZ_TO_SRGB, BT2020_TO_XYZ)) }
+            is2020 -> named(ColorSpace.Named.BT2020)
+                ?.let { Profile(it, false, matMul(XYZ_TO_SRGB, BT2020_TO_XYZ)) }
+            lower.contains("display p3") || lower.contains("p3") -> named(ColorSpace.Named.DISPLAY_P3)
+                ?.let { Profile(it, false, matMul(XYZ_TO_SRGB, P3_TO_XYZ)) }
+            lower.contains("adobe rgb") -> named(ColorSpace.Named.ADOBE_RGB)
+                ?.let { Profile(it, false, matMul(XYZ_TO_SRGB, ADOBE_TO_XYZ)) }
             else -> null
         }
     }
@@ -130,8 +186,8 @@ object TiffDecoder {
         return Bitmap.createBitmap(pixels, outW, outH, Bitmap.Config.ARGB_8888)
     }
 
-    // ---------- HDR（RGBA_F16 + ICC 色彩空间）----------
-    private fun decodeHdr(
+    // ---------- HDR（色调映射到 sRGB，保证正常亮度与不偏色）----------
+    private fun decodeToneMapped(
         raf: RandomAccessFile,
         t: Tags,
         scale: Double,
@@ -139,11 +195,12 @@ object TiffDecoder {
         outH: Int,
         profile: Profile,
     ): Bitmap? {
-        val colorSpace = profile.space
-        // 每个像素 4 个 half（R,G,B,A）
-        val buf = ByteBuffer.allocate(outW * outH * 8).order(ByteOrder.LITTLE_ENDIAN)
+        val pixels = IntArray(outW * outH)
         var cachedStrip = -1
         var cachedData: ByteArray? = null
+
+        // 依据色域选择"源 → sRGB"的线性矩阵
+        val toSrgb = profile.toSrgbMatrix
 
         for (oy in 0 until outH) {
             val sy = (oy * scale).toInt().coerceIn(0, t.height - 1)
@@ -169,39 +226,72 @@ object TiffDecoder {
                 if (rowBytes != null) {
                     val sx = (ox * scale).toInt().coerceIn(0, t.width - 1)
                     val o = sx * t.samplesPerPixel * t.bytesPerSample
-                    fun sample(pos: Int): Int {
-                        if (pos + 1 >= rowBytes.size) return 0
-                        return if (t.little) {
+                    fun sample(pos: Int): Float {
+                        if (pos + 1 >= rowBytes.size) return 0f
+                        val v = if (t.little) {
                             ((rowBytes[pos + 1].toInt() and 0xFF) shl 8) or (rowBytes[pos].toInt() and 0xFF)
                         } else {
                             ((rowBytes[pos].toInt() and 0xFF) shl 8) or (rowBytes[pos + 1].toInt() and 0xFF)
                         }
+                        return v / 65535f
                     }
                     val step = 2
                     if (t.photometric == 2 && t.samplesPerPixel >= 3) {
-                        r = sample(o) / 65535f
-                        g = sample(o + step) / 65535f
-                        b = sample(o + 2 * step) / 65535f
+                        r = sample(o); g = sample(o + step); b = sample(o + 2 * step)
                     } else {
-                        val v = sample(o) / 65535f
+                        val v = sample(o)
                         val w = if (t.photometric == 0) 1f - v else v
                         r = w; g = w; b = w
                     }
-                    // 标注为 BT2020_PQ 时保持 PQ 码值原样，由系统 HDR 管线完成映射
+                    // PQ 码值 → 线性光（1.0 ≈ 203 nits 参考白）
+                    if (profile.pq) {
+                        r = pqToLinear(r); g = pqToLinear(g); b = pqToLinear(b)
+                    }
                 }
-                buf.putShort(floatToHalf(r))
-                buf.putShort(floatToHalf(g))
-                buf.putShort(floatToHalf(b))
-                buf.putShort(floatToHalf(1f))
+                // 色域 → sRGB（线性域）
+                var sr = r * toSrgb[0] + g * toSrgb[1] + b * toSrgb[2]
+                var sg = r * toSrgb[3] + g * toSrgb[4] + b * toSrgb[5]
+                var sb = r * toSrgb[6] + g * toSrgb[7] + b * toSrgb[8]
+                // 色调映射（ACES 近似），把 >1 的高光压回来而不是直接裁掉
+                sr = aces(sr.coerceAtLeast(0f)); sg = aces(sg.coerceAtLeast(0f)); sb = aces(sb.coerceAtLeast(0f))
+                val ri = (srgbEncode(sr) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                val gi = (srgbEncode(sg) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                val bi = (srgbEncode(sb) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                pixels[oy * outW + ox] = (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
             }
         }
-        buf.rewind()
-
-        val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGBA_F16, false, colorSpace)
-        bmp.copyPixelsFromBuffer(buf)
-        return bmp
+        return Bitmap.createBitmap(pixels, outW, outH, Bitmap.Config.ARGB_8888)
     }
 
+    /** PQ(ST2084) 码值 → 线性光（1.0 ≈ 203 nits 参考白）。 */
+    private fun pqToLinear(code: Float): Float {
+        val m1 = 2610.0 / 16384.0
+        val m2 = 2523.0 / 4096.0 * 128.0
+        val c1 = 3424.0 / 4096.0
+        val c2 = 2413.0 / 4096.0 * 32.0
+        val c3 = 2392.0 / 4096.0 * 32.0
+        val v = code.toDouble().coerceIn(0.0, 1.0)
+        val p = Math.pow(v, 1.0 / m2)
+        val num = (p - c1).coerceAtLeast(0.0)
+        val den = c2 - c3 * p
+        if (den <= 0.0) return 0f
+        val linear = Math.pow(num / den, 1.0 / m1)
+        return (linear * (203.0 / 10000.0)).toFloat()
+    }
+
+    /** ACES 近似曲线：0→0，1→0.8 左右，>1 平滑压到 1 以内。 */
+    private fun aces(x: Float): Float {
+        val v = x.toDouble()
+        val out = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14)
+        return out.coerceIn(0.0, 1.0).toFloat()
+    }
+
+    /** 线性 → sRGB 传输曲线。 */
+    private fun srgbEncode(linear: Float): Float {
+        val v = linear.coerceIn(0f, 1f).toDouble()
+        val out = if (v <= 0.0031308) 12.92 * v else 1.055 * Math.pow(v, 1.0 / 2.4) - 0.055
+        return out.coerceIn(0.0, 1.0).toFloat()
+    }
     /** IEEE-754 浮点 → 16bit 半精度。 */
     private fun floatToHalf(value: Float): Short {
         val f = value.coerceIn(0f, 1f)

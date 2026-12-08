@@ -311,10 +311,9 @@ private fun AlbumCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             if (coverUri != null) {
-                AsyncImage(
+                SmartThumbnail(
                     model = coverUri,
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
+                    displayName = coverUri.lastPathSegment ?: "cover",
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -351,10 +350,9 @@ private fun MediaCell(image: DeviceImage, selected: Boolean, onClick: () -> Unit
         if (com.yingce.gallery.data.MediaTypes.isVideoByName(image.displayName)) {
             VideoThumbnail(model = image.uri, modifier = Modifier.fillMaxSize())
         } else {
-            AsyncImage(
+            SmartThumbnail(
                 model = image.uri,
-                contentDescription = image.displayName,
-                contentScale = ContentScale.Crop,
+                displayName = image.displayName,
                 modifier = Modifier.fillMaxSize(),
             )
         }

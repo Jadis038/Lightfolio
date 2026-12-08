@@ -206,14 +206,10 @@ fun AlbumDetailScreen(
                                     },
                                 ),
                         ) {
-                            AsyncImage(
-                                model = coil3.request.ImageRequest.Builder(context)
-                                    .data(PhotoSource.model(context, p))
-                                    .size(360)
-                                    .crossfade(false)
-                                    .build(),
-                                contentDescription = p.displayName,
-                                contentScale = ContentScale.Crop,
+                            // TIFF / RAW / JXL 等 Coil 解不了的格式走统一缩略图通道
+                            SmartThumbnail(
+                                model = PhotoSource.model(context, p),
+                                displayName = p.displayName,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (selected) {
@@ -424,11 +420,9 @@ fun AlbumPickerScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable { selected = if (on) selected - p.id else selected + p.id },
                 ) {
-                    AsyncImage(
-                        model = coil3.request.ImageRequest.Builder(context)
-                            .data(PhotoSource.model(context, p)).size(360).crossfade(false).build(),
-                        contentDescription = p.displayName,
-                        contentScale = ContentScale.Crop,
+                    SmartThumbnail(
+                        model = PhotoSource.model(context, p),
+                        displayName = p.displayName,
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (on) {

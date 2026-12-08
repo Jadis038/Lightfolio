@@ -80,6 +80,25 @@ fun AboutScreen(
                 }
             }
 
+            // 屏幕能力（HDR / 广色域 / 峰值亮度）
+            YingceGlass.GlassBox(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    InfoLine("本机屏幕")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        ScreenCapability.read(ctx).summary(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "查看 HDR 图片时会自动把屏幕亮度调到最高，退出后恢复。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             // 存储目录：方便一次性导入大量文件
             YingceGlass.GlassBox(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(modifier = Modifier.padding(20.dp)) {
