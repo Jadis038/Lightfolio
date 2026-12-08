@@ -24,6 +24,28 @@ object PhotoSource {
             fileOf(context, photo) ?: Uri.EMPTY
         }
 
+    /**
+     * 需要"真实文件路径"的解码器（EXR / TIFF 等）用：
+     * 复制模式下直接返回私有目录文件；仅引用模式先把内容落到缓存再返回。
+     */
+    suspend fun materialize(context: Context, photo: Photo): File? = withContext(Dispatchers.IO) {
+        val local = fileOf(context, photo)
+        if (local != null && local.exists() && local.length() > 0) return@withContext local
+
+        val raw = photo.sourceUri ?: return@withContext null
+        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return@withContext null
+        val dir = File(context.cacheDir, "viewtmp").apply { mkdirs() }
+        val dst = File(dir, "p${photo.id}_${photo.displayName}")
+        if (dst.exists() && dst.length() > 0) return@withContext dst
+        val ok = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                dst.outputStream().use { out -> input.copyTo(out, 256 * 1024) }
+            }
+            dst.exists() && dst.length() > 0
+        }.getOrDefault(false)
+        if (ok) dst else null
+    }
+
     /** 仅引用模式下源是否还可读（被删/权限丢失会失败）。 */
     fun isReachable(context: Context, photo: Photo): Boolean {
         if (photo.importMode == ImportMode.REFERENCE.name) {

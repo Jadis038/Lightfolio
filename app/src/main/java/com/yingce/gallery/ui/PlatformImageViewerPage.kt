@@ -75,3 +75,36 @@ fun PlatformImageViewerPage(photo: Photo, onLoaded: (Int, Int) -> Unit = { _, _ 
         }
     }
 }
+
+/** OpenEXR 查看页：tinyexr 解码 + ACES 色调映射。 */
+@Composable
+fun ExrViewerPage(photo: Photo, onLoaded: (Int, Int) -> Unit = { _, _ -> }, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bitmap by remember(photo.id) { mutableStateOf<Bitmap?>(null) }
+    var note by remember(photo.id) { mutableStateOf("正在解码 EXR…") }
+
+    LaunchedEffect(photo.id) {
+        val result = withContext(Dispatchers.IO) {
+            val file = PhotoSource.materialize(context, photo)
+            if (file == null) null
+            else com.yingce.gallery.format.ExrDecoder.decodeScaled(file, 2048)
+        }
+        bitmap = result
+        note = if (result == null) "无法解码该 EXR（可能使用了不支持的压缩方式）" else ""
+        result?.let { onLoaded(it.width, it.height) }
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = photo.displayName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(note, color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(24.dp))
+        }
+    }
+}

@@ -49,7 +49,8 @@ fun SmartThumbnail(
         com.yingce.gallery.data.MediaTypes.isVideoByName(displayName) -> Unit
         ext in RAW_EXTS -> RawThumb(model, displayName, modifier)
         ext == "tif" || ext == "tiff" -> TiffThumb(model, modifier)
-        ext == "jxl" || ext == "exr" -> PlatformThumb(model, displayName, modifier)
+        ext == "exr" -> ExrThumb(model, displayName, modifier)
+        ext == "jxl" -> PlatformThumb(model, displayName, modifier)
         else -> AsyncImage(
             model = coil3.request.ImageRequest.Builder(LocalContext.current)
                 .data(model)
@@ -144,6 +145,34 @@ private fun TiffThumb(model: Any, modifier: Modifier) {
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.Center),
             )
+        }
+    }
+}
+
+/** EXR 缩略图：用 tinyexr 原生库解到 360px。 */
+@Composable
+private fun ExrThumb(model: Any, displayName: String, modifier: Modifier) {
+    var bmp by remember(model) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(model) { mutableStateOf(false) }
+    LaunchedEffect(model) {
+        bmp = withContext(Dispatchers.IO) {
+            val file = model as? java.io.File ?: return@withContext null
+            val usable = if (file.exists()) file else return@withContext null
+            com.yingce.gallery.format.ExrDecoder.decodeScaled(usable, 360)
+        }
+        if (bmp == null) failed = true
+    }
+    Box(modifier.background(Color(0xFF202124))) {
+        val image = bmp
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (failed) {
+            Text("EXR", color = Color(0xFF9AA0A6), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.Center))
         }
     }
 }
