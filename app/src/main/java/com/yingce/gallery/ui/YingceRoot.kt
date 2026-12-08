@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun YingceRoot() {
+fun YingceRoot(presetAlbum: String? = null) {
     val context = LocalContext.current
     val dao = remember { AppDatabase.get(context).photoDao() }
     val scope = rememberCoroutineScope()
@@ -86,6 +86,7 @@ fun YingceRoot() {
     var pendingDeleteAlbum by remember { mutableStateOf<String?>(null) }
     var showNewAlbum by remember { mutableStateOf(false) }
     var albumNames by remember { mutableStateOf(AlbumStore.load(context)) }
+
     var openAlbum by remember { mutableStateOf<String?>(null) }
     var albumPickFor by remember { mutableStateOf<String?>(null) }
     var albumViewerIndex by remember { mutableStateOf<Int?>(null) }
@@ -114,6 +115,14 @@ fun YingceRoot() {
     var progress by remember { mutableStateOf<ImportProgress?>(null) }
     var cancelRequested by remember { mutableStateOf(false) }
     var statusLine by remember { mutableStateOf<String?>(null) }
+    // intent 预建相册（只建一次）
+    LaunchedEffect(presetAlbum) {
+        val name = presetAlbum?.trim()
+        if (!name.isNullOrBlank() && name !in albumNames) {
+            albumNames = AlbumStore.add(context, name)
+            statusLine = "已创建相册「$name」"
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(statusLine) {
         if (statusLine != null) {
             kotlinx.coroutines.delay(2500)
@@ -428,6 +437,8 @@ fun YingceRoot() {
                     onImportGallery = { showPicker = true },
                     onImportFile = { safLauncher.launch(arrayOf("*/*")) },
                     onImportFromAll = { albumPickFor = albumName },
+                    // 直接从文件夹导入并挂到这个相册（openAlbum 已设置，导入器会自动入册）
+                    onImportFolder = { folderLauncher.launch(null) },
                     onToggleVisible = {
                         val now = AlbumMembers.isVisible(context, albumName)
                         AlbumMembers.setVisible(context, albumName, !now)

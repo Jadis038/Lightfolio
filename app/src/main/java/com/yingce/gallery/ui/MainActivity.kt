@@ -22,9 +22,13 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !GalleryAccess.hasLocationAccess(this)) {
             runCatching { locationPermissionLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) }
         }
+        // 允许通过 intent 预建一个相册（便于自动化/脚本）：
+        //   adb shell am start -n <pkg>/.ui.MainActivity --es newAlbum "相册名"
+        val presetAlbum = intent?.getStringExtra("newAlbum")?.takeIf { it.isNotBlank() }
+
         setContent {
             YingceTheme {
-                YingceRoot()
+                YingceRoot(presetAlbum = presetAlbum)
             }
         }
     }

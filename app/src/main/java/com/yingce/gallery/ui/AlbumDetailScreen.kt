@@ -54,6 +54,7 @@ fun AlbumDetailScreen(
     onImportGallery: () -> Unit,
     onImportFile: () -> Unit,
     onImportFromAll: () -> Unit,
+    onImportFolder: () -> Unit = {},
 
     onToggleVisible: () -> Unit,
     onOpenPhoto: (Int) -> Unit = {},
@@ -148,6 +149,7 @@ fun AlbumDetailScreen(
                         DropdownMenuItem(text = { Text("从相册导入（MediaStore）") }, onClick = { topImportMenu = false; onImportGallery() })
                         DropdownMenuItem(text = { Text("从文件管理导入（SAF）") }, onClick = { topImportMenu = false; onImportFile() })
                         DropdownMenuItem(text = { Text("从总相册导入") }, onClick = { topImportMenu = false; onImportFromAll() })
+                        DropdownMenuItem(text = { Text("从文件夹导入（整个目录）") }, onClick = { topImportMenu = false; onImportFolder() })
                     }
                 }
             }
@@ -172,6 +174,7 @@ fun AlbumDetailScreen(
                                 DropdownMenuItem(text = { Text("从相册导入（MediaStore）") }, onClick = { centerImportMenu = false; onImportGallery() })
                                 DropdownMenuItem(text = { Text("从文件管理导入（SAF）") }, onClick = { centerImportMenu = false; onImportFile() })
                                 DropdownMenuItem(text = { Text("从总相册导入") }, onClick = { centerImportMenu = false; onImportFromAll() })
+                                DropdownMenuItem(text = { Text("从文件夹导入（整个目录）") }, onClick = { centerImportMenu = false; onImportFolder() })
                             }
                         }
                     }

@@ -111,6 +111,7 @@ object AppStorage {
         return ext in setOf(
             "jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "tif", "tiff", "gif", "bmp",
             "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw", "x3f", "raw",
+            "jxl", "exr",
             "mp4", "mov", "mkv", "avi", "m4v", "3gp", "webm",
         )
     }

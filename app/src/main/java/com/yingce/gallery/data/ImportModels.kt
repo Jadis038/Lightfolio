@@ -42,6 +42,8 @@ object MediaTypes {
     private val IMAGE_EXTENSIONS = setOf(
         // 常规位图
         "jpg", "jpeg", "png", "webp", "bmp", "gif", "heic", "heif", "avif", "tif", "tiff",
+        // 后续计划支持的格式：先允许导入与展示（解码能力见各格式实现）
+        "jxl", "exr",
         // RAW（按验收要求：RAW 也算作品）
         "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw",
         "x3f", "3fr", "mos", "mef", "dcr", "mrw", "erf", "sr2", "srf", "raw", "k25", "kdc", "nrw",
