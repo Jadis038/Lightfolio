@@ -21,8 +21,8 @@ android {
         applicationId = "com.yingce.gallery"
         minSdk = 29
         targetSdk = 36
-        versionCode = 49
-        versionName = "V1.71"
+        versionCode = 52
+        versionName = "V1.74"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 发布要求：仅 arm64-v8a。
@@ -109,6 +109,8 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.5.0")
     // SAF 文件夹递归遍历（批量导入用）
     implementation("androidx.documentfile:documentfile:1.1.0")
+    // JPEG XL 解码（libjxl 的 Android 封装，自带各 ABI 原生库）
+    implementation("io.github.awxkee:jxl-coder:2.6.1")
 
     testImplementation("junit:junit:4.13.2")
 

@@ -108,3 +108,37 @@ fun ExrViewerPage(photo: Photo, onLoaded: (Int, Int) -> Unit = { _, _ -> }, modi
         }
     }
 }
+/** JPEG XL 查看页：jxl-coder（libjxl）+ 按屏宽降采样。 */
+@Composable
+fun JxlViewerPage(photo: Photo, onLoaded: (Int, Int) -> Unit = { _, _ -> }, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bitmap by remember(photo.id) { mutableStateOf<Bitmap?>(null) }
+    var note by remember(photo.id) { mutableStateOf("正在解码 JPEG XL…") }
+
+    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+
+    LaunchedEffect(photo.id) {
+        val result = withContext(Dispatchers.IO) {
+            val file = PhotoSource.materialize(context, photo) ?: return@withContext null
+            val target = (screenWidth * 2).coerceIn(720, 2400)
+            com.yingce.gallery.format.JxlDecoder.decodeScaled(file, target)
+        }
+        bitmap = result
+        note = if (result == null) "无法解码该 JXL 文件" else ""
+        result?.let { onLoaded(it.width, it.height) }
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = photo.displayName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(note, color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(24.dp))
+        }
+    }
+}

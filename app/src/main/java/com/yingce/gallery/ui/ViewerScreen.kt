@@ -52,6 +52,8 @@ private val RAW_EXTS = setOf(
 
 internal fun isExrName(name: String): Boolean = name.substringAfterLast('.', "").lowercase() == "exr"
 
+internal fun isJxlName(name: String): Boolean = name.substringAfterLast('.', "").lowercase() == "jxl"
+
 internal fun isPlatformOnlyFormat(name: String): Boolean {
     val ext = name.substringAfterLast('.', "").lowercase()
     return ext == "jxl" || ext == "exr"
@@ -139,6 +141,12 @@ fun ViewerScreen(
                         )
                     } else if (isExrName(photo.displayName)) {
                         ExrViewerPage(
+                            photo = photo,
+                            onLoaded = { w, _ -> intrinsicWidth = w },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (isJxlName(photo.displayName)) {
+                        JxlViewerPage(
                             photo = photo,
                             onLoaded = { w, _ -> intrinsicWidth = w },
                             modifier = Modifier.fillMaxSize(),
