@@ -12,13 +12,17 @@ import java.io.File
  */
 object JxlDecoder {
 
-    /** 按 [targetWidth] 的方形包围盒解码（ScaleMode.FIT 保持比例）。 */
+    /**
+     * 按 [targetWidth] 的方形包围盒解码（ScaleMode.FIT 保持比例）。
+     * 用 mmap + ByteBuffer 而不是 readBytes()：JXL 动辄上百 MB，避免整份读进堆。
+     */
     fun decodeScaled(file: File, targetWidth: Int): Bitmap? {
-        if (targetWidth <= 0) return null
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
-        if (bytes.isEmpty()) return null
+        if (targetWidth <= 0 || !file.exists() || file.length() == 0L) return null
         return runCatching {
-            com.awxkee.jxlcoder.JxlCoder.decodeSampled(bytes, targetWidth, targetWidth)
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                val mapped = raf.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, raf.length())
+                com.awxkee.jxlcoder.JxlCoder.decodeSampled(mapped, targetWidth, targetWidth)
+            }
         }.getOrNull()
     }
 

@@ -1,8 +1,8 @@
 {
-    "version":  "V1.74",
-    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.74/yingce-v1.74.apk",
-    "sizeBytes":  49611317,
-    "sha256":  "4C9094CB54153410BBE98EB391C050A8B46D65D1B4B86BD153DB136BEF1A67A3",
+    "version":  "V1.82",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.82/yingce-v1.82.apk",
+    "sizeBytes":  49627705,
+    "sha256":  "875CA1D332C250E841BC5BFC0A25C8E462FD119D3B0F6541EC1B79B935F49AF6",
     "publishedAt":  "2026-12-08",
-    "notes":  "V1.74"
+    "notes":  "V1.82"
 }

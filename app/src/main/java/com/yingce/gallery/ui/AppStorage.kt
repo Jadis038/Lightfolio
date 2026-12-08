@@ -106,6 +106,8 @@ object AppStorage {
     }
 
     private fun isSupported(name: String, mime: String?): Boolean {
+        // macOS 的 AppleDouble（._xxx）/ .DS_Store、Windows 的 Thumbs.db 不是作品
+        if (com.yingce.gallery.data.MediaTypes.isJunkName(name)) return false
         if (mime != null && (mime.startsWith("image/") || mime.startsWith("video/"))) return true
         val ext = name.substringAfterLast('.', "").lowercase()
         return ext in setOf(

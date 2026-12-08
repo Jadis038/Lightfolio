@@ -77,9 +77,20 @@ object MediaTypes {
         return extensionOf(name) in VIDEO_EXTENSIONS
     }
 
+    /**
+     * 明显的非作品文件：macOS 的 AppleDouble（`._xxx`）与缓存文件、Windows 的 Thumbs.db。
+     * 这些文件通常只有 4KB，混进来会在相册里显示成一个永远解不开的格子。
+     */
+    fun isJunkName(name: String): Boolean {
+        val n = name.substringAfterLast('/')
+        if (n.startsWith("._")) return true
+        val lower = n.lowercase()
+        return lower == ".ds_store" || lower == "thumbs.db" || lower == "desktop.ini"
+    }
+
     /** 作品 = 图片或视频。 */
     fun isWork(name: String, mimeType: String?): Boolean =
-        isImageWork(name, mimeType) || isVideoWork(name, mimeType)
+        !isJunkName(name) && (isImageWork(name, mimeType) || isVideoWork(name, mimeType))
 
     fun isVideoByName(name: String): Boolean = extensionOf(name) in VIDEO_EXTENSIONS
 }
