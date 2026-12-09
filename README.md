@@ -13,16 +13,16 @@
 
 | 格式 | 支持程度 | 说明 |
 |---|---|---|
-| **JPEG**（.jpg/.jpeg） | ✅ 完整 | 含 ICC 色彩剖面、EXIF、GPS |
-| **PNG** | ✅ 完整 | 读 `eXIf` 数据块 |
-| **AVIF** | ✅ 完整 | 含 **HDR（PQ/BT.2020）** |
+| **JPEG**（.jpg/.jpeg） | ✅ 完整 | 含 ICC 色彩剖面、EXIF、GPS；**Ultra HDR（增益图）按 HDR 显示** |
+| **PNG** | ✅ 完整 | 读 `eXIf`、`iCCP`、`cICP`；**16bit PQ HDR PNG 按 HDR 显示** |
+| **AVIF** | ✅ 完整 | 内置 libavif（`avif-coder`），支持 10bit 与 **增益图 HDR** |
+| **JPEG XL（.jxl）** | ✅ 可查看 | 内置 libjxl（`jxl-coder`），按屏宽 3 倍解码；网格有缩略图 |
+| **OpenEXR（.exr）** | ✅ 可查看 | 内置 tinyexr + zlib；线性浮点 → 原色转换 + 曝光归一 + ACES 滚降 |
 | **HEIC / HEIF** | ✅ 完整 | ISO-BMFF `meta/iinf/iloc` 解析 EXIF |
 | **TIFF**（.tif/.tiff） | ✅ 完整 | 内置解码器：未压缩 / PackBits / Deflate；8bit 与 **16bit** |
 | **DNG** | ✅ | 走 RAW 管线（LibRaw） |
 | 各种厂商 RAW | ✅ | 见下节 |
 | WebP / GIF / BMP | ⚠️ 视机型 | 交给系统解码器，未做专项验证 |
-| **JPEG XL（.jxl）** | ❌ 不支持 | Android 平台没有 JXL 解码器，需内置 libjxl（未做） |
-| **OpenEXR（.exr）** | ❌ 不支持 | 需内置 OpenEXR（未做） |
 | LZW 压缩的 TIFF | ❌ 不支持 | 内置解码器未实现 LZW |
 
 ---
@@ -50,17 +50,23 @@
 
 ## 四、HDR 与广色域
 
+**判定依据是文件里的客观元数据，不是猜**：读得到就按读到的来，读不到就按 SDR 处理并在详情里写「未知」。
+
 | 能力 | 支持情况 |
 |---|---|
+| 判定数据源 | ICC（rXYZ/gXYZ/bXYZ + TRC/cicp）、PNG `cICP`、AVIF/HEIF `colr/nclx` 与 `tmap` 增益图、Ultra HDR XMP、EXR `chromaticities`、JXL 解码色彩空间 |
 | 广色域照片（Display P3 / Adobe RGB） | ✅ 保留源色彩空间显示，不被压成 sRGB |
-| **HDR AVIF（PQ / BT.2020）** | ✅ 解码为 10bit PQ |
-| **16bit HDR TIFF（Rec.2020 PQ）** | ✅ 解码为 RGBA_F16，标注 BT.2020 PQ |
+| **HDR PNG（16bit PQ）** | ✅ 按 `cICP` 判定 HDR，切窗口 HDR 模式 |
+| **HDR JPEG（Ultra HDR 增益图）** | ✅ 按 XMP `hdrgm` 判定 HDR |
+| **HDR AVIF（PQ / 增益图）** | ✅ 内置 libavif 解码，支持 F16 输出 |
+| **HDR JXL / EXR** | ⚠️ 可查看；JXL 的 HDR 信息在解码阶段会被库转成 sRGB，EXR 走线性→SDR 色调映射 |
 | 窗口 HDR 模式 | ✅ 查看时切到 HDR 色彩模式，离开自动恢复（Android 13+） |
-| **色域压缩** | ✅ 照片色域比屏幕更宽时，先转换到屏幕色域再显示，避免硬裁导致偏色 |
+| **观看 HDR 时自动提亮** | ✅ 把窗口亮度拉到最高，离开恢复；「应用信息」里可看本机支持的 HDR 类型与峰值亮度 |
+| **色域压缩** | ✅ 照片色域比屏幕更宽时，先转换到屏幕色域再显示，避免硬裁偏色 |
 | 画面角标 | 查看时右上角标注「HDR」或「广色域」 |
+| **色彩信息** | 详情面板「色彩」段显示：色彩空间 / 传输函数 / 位深 / 是否 HDR，并注明检测来源 |
 
 ---
-
 ## 五、功能
 
 **导入**
@@ -99,10 +105,10 @@
 | 项目 | 要求 |
 |---|---|
 | 最低系统 | **Android 10（API 29）** |
-| 目标系统 | Android 16（API 36） |
+| 编译/目标 | compileSdk 37 / targetSdk 36 |
 | 架构 | **arm64-v8a** |
 | 页面大小 | 支持 **16 KB** 页对齐 |
-| 体积 | 约 36 MB |
+| 体积 | 约 58 MB（含 libraw / libavif / libjxl / tinyexr 原生库） |
 | 权限 | `READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO`、`ACCESS_MEDIA_LOCATION`（可选）、`INTERNET`（仅更新检查）、`REQUEST_INSTALL_PACKAGES`（安装更新） |
 
 ---
@@ -136,6 +142,9 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 | Kotlin / Coroutines | 2.3.21 | Apache-2.0 |
 | Coil | 3.5.0 | Apache-2.0 |
 | **LibRaw** | **0.22.3** | **LGPL-2.1**（动态链接，未修改源码） |
+| **libavif**（`awxkee/avif-coder`） | 3.0.2 | Apache-2.0 |
+| **libjxl**（`awxkee/jxl-coder`） | 2.6.1 | Apache-2.0 |
+| **tinyexr** + **zlib** | 1.0.1 / 系统 | MIT / zlib |
 | 行政区划数据 `assets/admin_cn.bin` | — | 由公开行政区划资料整理生成 |
 
 LibRaw 以动态库形式链接并随包提供；使用者可用自行编译的 `libraw.so` 替换，源码见 <https://www.libraw.org/>。
@@ -154,7 +163,21 @@ LibRaw 以动态库形式链接并随包提供；使用者可用自行编译的 
 
 ---
 
-## 十、法律责任与免责声明
+## 十、已知限制
+
+这些是**确实还没做到**的，写在这里而不是藏起来：
+
+| 限制 | 说明 |
+|---|---|
+| LZW 压缩的 TIFF | 内置解码器未实现 LZW |
+| EXR 的高光/色彩准确性 | 已做原色矩阵转换 + 分位曝光 + ACES 滚降，但**未在真机上逐个文件比对过**，部分文件仍可能偏色或丢高光 |
+| JXL 的 HDR | 解码器会把 Rec.2020 PQ 转成 sRGB，HDR 信息在解码阶段丢失；查看时按 SDR 显示 |
+| 部分 AVIF | 3 个测试样本中 2 个在 F16 配置下解码失败，会回退系统解码器（可能失败） |
+| SDR 屏显示 HDR 图 | 只做了"判 HDR + 色域压缩到屏幕"，真正的 HDR 高光滚降为 SDR 的完整策略尚未实现 |
+| OpenEXR 以外的 HDR 视频 | 未做 |
+
+---
+## 十一、法律责任与免责声明
 
 1. 本软件按 **GPL-3.0** 协议「**按原样**」提供，不附带任何明示或暗示的担保。
 2. 使用本软件产生的任何直接或间接损失（数据丢失、文件损坏、误删除等），作者不承担责任。
@@ -166,7 +189,7 @@ LibRaw 以动态库形式链接并随包提供；使用者可用自行编译的 
 
 ---
 
-## 十一、开源协议
+## 十二、开源协议
 
 **GNU General Public License v3.0**，全文见 [LICENSE](LICENSE)。
 
@@ -176,7 +199,7 @@ LibRaw 以动态库形式链接并随包提供；使用者可用自行编译的 
 
 ---
 
-## 十二、致谢
+## 十三、致谢
 
 | 角色 | 说明 |
 |---|---|
