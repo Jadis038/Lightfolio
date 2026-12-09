@@ -44,6 +44,23 @@ object TiffDecoder {
         val rowBytes: Int get() = width * samplesPerPixel * bytesPerSample
     }
 
+    data class InfoTags(val bitsPerSampleHint: Int)
+
+    /** 给颜色信息模块用：读位深提示。 */
+    fun readTagsForInfo(file: java.io.File): InfoTags? = runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            val t = readTags(raf) ?: return null
+            InfoTags(t.bitsPerSample)
+        }
+    }.getOrNull()
+
+    /** 给颜色信息模块用：读 ICC 原始字节。 */
+    fun iccForInfo(file: java.io.File): ByteArray? = runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            readTags(raf)?.iccProfile
+        }
+    }.getOrNull()
+
     /** 轻量探测：这个 TIFF 是否是 HDR（16bit + PQ/HLG）。 */
     fun peekIsHdr(file: File): Boolean = runCatching {
         RandomAccessFile(file, "r").use { raf ->

@@ -87,7 +87,11 @@ fun ExrViewerPage(photo: Photo, onLoaded: (Int, Int) -> Unit = { _, _ -> }, modi
         val result = withContext(Dispatchers.IO) {
             val file = PhotoSource.materialize(context, photo)
             if (file == null) null
-            else com.yingce.gallery.format.ExrDecoder.decodeScaled(file, 2048)
+            else {
+                // 按文件里的色度坐标做原色转换，避免 EXR 偏色
+                val info = com.yingce.gallery.format.ColorInfo.detect(file, photo.displayName)
+                com.yingce.gallery.format.ExrDecoder.decodeScaled(file, 2560, info?.primaries)
+            }
         }
         bitmap = result
         note = if (result == null) "无法解码该 EXR（可能使用了不支持的压缩方式）" else ""
@@ -120,12 +124,26 @@ fun JxlViewerPage(photo: Photo, onLoaded: (Int, Int) -> Unit = { _, _ -> }, modi
     LaunchedEffect(photo.id) {
         val result = withContext(Dispatchers.IO) {
             val file = PhotoSource.materialize(context, photo) ?: return@withContext null
-            val target = (screenWidth * 2).coerceIn(720, 2400)
+            // 用屏幕宽度的 3 倍解码（上限 4096），否则 JXL 看起来会糊
+            val target = (screenWidth * 3).coerceIn(1080, 4096)
             com.yingce.gallery.format.JxlDecoder.decodeScaled(file, target)
         }
         bitmap = result
         note = if (result == null) "无法解码该 JXL 文件" else ""
-        result?.let { onLoaded(it.width, it.height) }
+        result?.let { bmp ->
+            onLoaded(bmp.width, bmp.height)
+            // HDR JXL：按真实色彩空间 / 元数据切窗口模式并提亮
+            val info = withContext(Dispatchers.IO) {
+                PhotoSource.materialize(context, photo)?.let { f ->
+                    com.yingce.gallery.format.ColorInfo.detect(f, photo.displayName)
+                }
+            }
+            val kind = HdrDisplay.classify(bmp, info)
+            (context as? android.app.Activity)?.let { a ->
+                HdrDisplay.applyWindowColorMode(a, kind)
+                if (kind == HdrDisplay.Kind.HDR) ScreenCapability.boostBrightness(a)
+            }
+        }
     }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {

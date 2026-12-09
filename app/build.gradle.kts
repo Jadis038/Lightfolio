@@ -15,14 +15,14 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.yingce.gallery"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.yingce.gallery"
         minSdk = 29
         targetSdk = 36
-        versionCode = 60
-        versionName = "V1.82"
+        versionCode = 63
+        versionName = "V1.85"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 发布要求：仅 arm64-v8a。
@@ -111,6 +111,8 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     // JPEG XL 解码（libjxl 的 Android 封装，自带各 ABI 原生库）
     implementation("io.github.awxkee:jxl-coder:2.6.1")
+    // AVIF 解码（libavif 封装，支持 10bit/HDR 与 gain map）
+    implementation("io.github.awxkee:avif-coder:3.0.2")
 
     testImplementation("junit:junit:4.13.2")
 

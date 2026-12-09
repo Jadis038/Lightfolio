@@ -45,6 +45,9 @@ fun DetailContent(photo: Photo, modifier: Modifier = Modifier) {
     var geoChecked by remember(photo.id) { mutableStateOf(false) }
     val isVideo = com.yingce.gallery.data.MediaTypes.isVideoByName(photo.displayName)
     var videoInfo by remember(photo.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    // 色彩信息（色域 / 传输函数 / 位深）：文件里读不到就是 null，界面显示「未知」
+    var colorInfo by remember(photo.id) { mutableStateOf<com.yingce.gallery.format.ColorInfo.Info?>(null) }
+    var colorChecked by remember(photo.id) { mutableStateOf(false) }
 
     LaunchedEffect(photo.id) {
         if (isVideo) {
@@ -67,6 +70,15 @@ fun DetailContent(photo: Photo, modifier: Modifier = Modifier) {
             }
         }
         geoChecked = true
+
+        // 色彩信息：只报文件里能读到的客观数据
+        colorInfo = withContext(Dispatchers.IO) {
+            val file = com.yingce.gallery.ui.PhotoSource.fileOf(context, photo)
+                ?: com.yingce.gallery.ui.PhotoSource.materialize(context, photo)
+            if (file == null) null
+            else com.yingce.gallery.format.ColorInfo.detect(file, photo.displayName)
+        }
+        colorChecked = true
     }
 
     Column(
@@ -134,6 +146,16 @@ fun DetailContent(photo: Photo, modifier: Modifier = Modifier) {
         InfoRow("像素", e.megapixelText)
         InfoRow("文件格式", e.formatLabel)
         InfoRow("文件大小", e.sizeText)
+
+        // 色彩信息：只报文件里能读到的客观数据，读不到就写「未知」
+        SectionTitle("色彩")
+        if (!colorChecked) {
+            InfoRow("检测", "读取中…")
+        } else {
+            com.yingce.gallery.format.ColorInfo.describeLines(colorInfo).forEach { (k, v) ->
+                InfoRow(k, v)
+            }
+        }
 
         SectionTitle("位置")
         val lat = e.gpsLat
