@@ -1,0 +1,8 @@
+{
+    "version":  "V1.91",
+    "apkUrl":  "https://github.com/Jadis038/Lightfolio/releases/download/v1.91/yingce-v1.91.apk",
+    "sizeBytes":  61293383,
+    "sha256":  "5F81B704B44624B0BEF90893A7356449861C3E031DB59792091EE3FD5B954C3E",
+    "publishedAt":  "2026-12-21",
+    "notes":  "V1.91：全新 Apple Liquid Glass（液态玻璃）悬浮透明 UI 重构，并将总相册与相册详情的液态玻璃模糊度精细调轻至 10dp 增强通透晶体感；内置 GlassPerformance 性能护栏，在查看器与 HDR / 高分辨率 / RAW 解码时优先保障解码与硬件 HDR 直通性能。"
+}
